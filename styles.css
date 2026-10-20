@@ -1,0 +1,185 @@
+/* Общие настройки для всей страницы */
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: #18181c; /* Глубокий тёмный фон */
+    color: #e1e1e6; /* Мягкий белый цвет для текста, чтобы не резало глаза */
+    margin: 0;
+    padding: 20px;
+    height: 100vh;
+    box-sizing: border-box;
+}
+
+/* Главный контейнер хаба (сетка из двух панелей) */
+.container {
+    display: none; /* Изначально скрыт, открывается после авторизации */
+    gap: 20px;
+    max-width: 1400px;
+    margin: 0 auto;
+    height: calc(100vh - 40px);
+}
+
+/* Общие стили для левой и правой панелей */
+.github-panel, .chat-panel {
+    flex: 1;
+    background-color: #202024; /* Контрастный тёмно-серый фон панелей */
+    padding: 25px;
+    border-radius: 12px;
+    border: 1px solid #2c2c35; /* Тонкая аккуратная рамка */
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); /* Плавная тень */
+}
+
+/* Заголовки панелей */
+h3 {
+    margin-top: 0;
+    margin-bottom: 20px;
+    font-size: 1.3rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    border-bottom: 2px solid #2c2c35;
+    padding-bottom: 10px;
+}
+
+/* Все поля ввода (логин, пароль, сообщения, репозиторий) */
+input {
+    width: 100%;
+    padding: 12px 16px;
+    background-color: #18181c;
+    border: 1px solid #3a3a44;
+    color: #ffffff;
+    border-radius: 8px;
+    margin-bottom: 15px;
+    font-size: 0.95rem;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    box-sizing: border-box;
+}
+
+/* Подсветка полей ввода при клике */
+input:focus {
+    border-color: #28a745; /* Зелёный фокус */
+    box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.2);
+}
+
+/* Все кнопки на сайте */
+button {
+    width: 100%;
+    padding: 12px;
+    background-color: #28a745; /* Фирменный зелёный цвет */
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.1s;
+    margin-bottom: 15px;
+}
+
+/* Кнопка при наведении курсора */
+button:hover {
+    background-color: #218838;
+}
+
+/* Кнопка при нажатии */
+button:active {
+    transform: scale(0.98);
+}
+
+/* Окна вывода (Просмотрщик файлов GitHub и Окно сообщений чата) */
+.output-box {
+    flex: 1;
+    background-color: #141416;
+    padding: 15px;
+    border-radius: 8px;
+    overflow-y: auto;
+    border: 1px solid #2c2c35;
+    font-family: 'Consolas', 'Courier New', monospace; /* Специальный шрифт для кода */
+    font-size: 0.9rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    margin-bottom: 15px;
+}
+
+/* Блок ввода сообщений в самом низу чата */
+.msg-input-block {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
+/* Поле ввода сообщения в блоке шире, чем кнопка */
+.msg-input-block input {
+    flex: 1;
+    margin-bottom: 0;
+}
+
+/* Кнопка отправки сообщения */
+.msg-input-block button {
+    width: auto;
+    padding: 12px 24px;
+    margin-bottom: 0;
+}
+
+/* --- СТИЛИ ДЛЯ ЭКРАНОВ ЗАЩИТЫ И АВТОРИЗАЦИИ --- */
+
+/* Полноэкранные маски (Общий вход, Личный вход, Регистрация) */
+.auth-screen {
+    display: flex;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #141416;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 8888;
+}
+
+/* Карточка авторизации по центру экрана */
+.auth-card {
+    background-color: #202024;
+    padding: 35px;
+    border-radius: 12px;
+    border: 1px solid #2c2c35;
+    text-align: center;
+    width: 340px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+}
+
+/* Текст внутри карточек авторизации */
+.auth-card p {
+    font-size: 0.95rem;
+    color: #a1a1aa;
+    margin-bottom: 20px;
+}
+
+/* Ссылки переключения (Войти / Создать аккаунт) */
+.auth-card a {
+    text-decoration: none;
+    font-weight: 600;
+    transition: color 0.2s;
+}
+
+/* Полноэкранный банер критического бана за спам */
+.banned-mask {
+    display: none; /* Показывается только нарушителям */
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #7a1515; /* Тёмно-красный тревожный фон */
+    color: #ffffff;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    font-size: 1.6rem;
+    font-weight: bold;
+    letter-spacing: 1px;
+    z-index: 9999;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+}

@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitHub Hub & Chat Pro (Автономный)</title>
+    <style>
+        /* Общие настройки для всей страницы */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #18181c; /* Глубокий тёмный фон */
+            color: #e1e1e6; /* Мягкий белый цвет для текста */
+            margin: 0;
+            padding: 20px;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+
+        /* Главный контейнер хаба (сетка из панелей) */
+        .container {
+            display: none; /* Изначально скрыт, откроется после авторизации */
+            gap: 20px;
+            max-width: 1600px;
+            margin: 0 auto;
+            height: calc(100vh - 40px);
+        }
+
+        /* Общие стили для всех панелей */
+        .github-panel, .chat-panel, .admin-panel {
+            flex: 1;
+            background-color: #202024; /* Контрастный тёмно-серый фон */
+            padding: 25px;
+            border-radius: 12px;
+            border: 1px solid #2c2c35; /* Тонкая аккуратная рамка */
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); /* Плавная тень */
+        }
+
+        /* Секретная админ-панель (изначально скрыта) */
+        .admin-panel {
+            display: none;
+            background-color: #1a231a; /* Тёмно-зелёный оттенок для отличия */
+            border-color: #28a745;
+        }
+
+        /* Заголовки панелей */
+        h3 {
+            margin-top: 0;
+            margin-bottom: 20px;
+            font-size: 1.3rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            border-bottom: 2px solid #2c2c35;
+            padding-bottom: 10px;
+        }
+
+        /* Все поля ввода */
+        input {
+            width: 100%;
+            padding: 12px 16px;
+            background-color: #18181c;
+            border: 1px solid #3a3a44;
+            color: #ffffff;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            box-sizing: border-box;
+        }
+
+        /* Подсветка полей ввода при клике */
+        input:focus {
+            border-color: #28a745; /* Зелёный фокус */
+            box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.2);
+        }
+
+        /* Все кнопки на сайте */
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #28a745; /* Зелёный цвет */
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+            margin-bottom: 15px;
+        }
+
+        button:hover {
+            background-color: #218838;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        /* Кнопка сброса (красная) */
+        .btn-danger {
+            background-color: #dc3545;
+        }
+        .btn-danger:hover {
+            background-color: #bd2130;
+        }
+
+        /* Окна вывода информации */
+        .output-box {
+            flex: 1;
+            background-color: #141416;
+            padding: 15px;
+            border-radius: 8px;
+            overflow-y: auto;
+            border: 1px solid #2c2c35;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            margin-bottom: 15px;
+        }
+
+        /* Блок ввода сообщений в самом низу чата */
+        .msg-input-block {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .msg-input-block input {
+            flex: 1;
+            margin-bottom: 0;
+        }
+
+        .msg-input-block button {
+            width: auto;
+            padding: 12px 24px;
+            margin-bottom: 0;
+        }
+
+        /* --- СТИЛИ ДЛЯ ЭКРАНОВ ЗАЩИТЫ И АВТОРИЗАЦИИ --- */
+        .auth-screen {
+            display: flex;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #141416;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 8888;
+        }
+
+        .auth-card {
+            background-color: #202024;
+            padding: 35px;
+            border-radius: 12px;
+            border: 1px solid #2c2c35;
+            text-align: center;
+            width: 340px;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+        }
+
+        .auth-card p {
+            font-size: 0.95rem;
+            color: #a1a1aa;
+            margin-bottom: 20px;
+        }
+
+        .auth-card a {
+            text-decoration: none;
+            font-weight: 600;
+            transition: color 0.2s;
+        }
+
+        .banned-mask {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #7a1515;
+            color: #ffffff;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.6rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+            z-index: 9999;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+
+<!-- Экран критического бана за спам -->
+<div id="banScreen" class="banned-mask">ДОСТУП ЗАБЛОКИРОВАН НА 5 ДНЕЙ ЗА СПАМ!</div>
+
+<!-- Рубеж 1: Общий мастер-пароль доступа к сайту -->
+<div id="masterAuthScreen" class="auth-screen">
+    <div class="auth-card">
+        <h3>🔒 Доступ ограничен</h3>
+        <p>Введите общий мастер-пароль доступа к хабу:</p>
+        <input type="password" id="masterPassInput" placeholder="Мастер-пароль">
+        <button onclick="verifyMasterPassword()">Войти на сайт</button>
+    </div>
+</div>
+
+<!-- Рубеж 2: Личный аккаунт (Вход / Регистрация) -->
+<div id="userAuthScreen" class="auth-screen" style="display: none;">
+    <!-- Форма авторизации -->
+    <div class="auth-card" id="loginForm">
+        <h3>👤 Личный аккаунт</h3>
+        <input type="text" id="loginUsername" placeholder="Имя пользователя или ключ">
+        <input type="password" id="loginPassword" placeholder="Личный пароль">
+        <button onclick="loginUser()">Войти в профиль</button>
+        <p style="font-size:12px; margin-bottom: 0;">Ещё нет аккаунта? <a href="#" onclick="toggleAuthForms(true)" style="color:#28a745;">Создать аккаунт</a></p>
+    </div>
+    
+    <!-- Форма регистрации -->
+    <div class="auth-card" id="registerForm" style="display: none;">
+        <h3>📝 Регистрация профиля</h3>
+        <input type="text" id="regUsername" placeholder="Придумайте имя">
+        <input type="password" id="regPassword" placeholder="Придумайте пароль">
+        <button onclick="registerUser()" style="background:#007bff;">Зарегистрироваться</button>
+        <p style="font-size:12px; margin-bottom: 0;">Уже есть аккаунт? <a href="#" onclick="toggleAuthForms(false)" style="color:#007bff;">Войти в профиль</a></p>
+    </div>
+</div>
+
+<!-- Главный интерфейс сайта -->
+<div class="container" id="mainHub">
+    
+    <!-- СЕКРЕТНАЯ ТРЕТЬЯ ПАНЕЛЬ АДМИНИСТРАТОРА (Откроется только по ключу) -->
+    <div class="admin-panel" id="creatorPanel">
+        <h3 style="color: #28a745;">🛡️ Управление Создателя</h3>
+        <p style="font-size: 13px; color: #a1a1aa; margin-top: -10px;">Локальный фильтр безопасности хаба</p>
+        
+        <input type="text" id="newSpamWordInput" placeholder="Введите новое стоп-слово">
+        <button onclick="addNewSpamWord()">➕ Добавить слово спама</button>
+        <button onclick="showSpamWords()" style="background-color: #17a2b8;">🔍 Показать стоп-слова</button>
+        <button onclick="clearAllLogsAndData()" class="btn-danger">⚠️ Очистить все логи проекта</button>
+        
+        <div id="adminOutput" class="output-box" style="color: #a2ffa2;">Здесь будет выведен список запрещённых слов...</div>
+    </div>
+
+    <!-- Левая панель: Работа с GitHub -->
+    <div class="github-panel">
+        <h3>📦 GitHub Репозиторий</h3>
+        <input type="text" id="repoInput" placeholder="User/Repository (например, octocat/Hello-World)">
+        <button onclick="loadRepoFiles()">Показать файлы</button>
+        <div id="fileViewer" class="output-box">Список файлов появится здесь...</div>
+    </div>
+
+    <!-- Правая панель: Приватный чат команды -->
+    <div class="chat-panel">
+        <h3>💬 Чат разработчиков [<span id="currentUserLabel" style="color:#28a745;"></span>]</h3>
+        <div id="chatBox" class="output-box">Чат пуст. Начните общение...</div>
+        <div class="msg-input-block">
+            <input type="text" id="msgInput" placeholder="Введите сообщение..." onkeypress="if(event.key==='Enter') sendChatMessage()">
+            <button onclick="sendChatMessage()">Отправить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Подключаем логику сайта -->
+<script src="script.js"></script>
+</body>
+</html>
