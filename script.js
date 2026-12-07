@@ -20,6 +20,8 @@ let currentChannelId = 'main';
 let queuedFiles = [];
 let userIP = "127.0.0.1";
 let activeSessionUser = "";
+let SERVER_ONLINE = false;
+let serverEvents = null;
 
 const BANS_KEY = 'hub_banned_users';
 const CHAT_KEY = 'hub_chat_history';
@@ -256,6 +258,7 @@ function switchChannel(id) {
     loadChat();
     updateChannelLabel();
     updateChatUI();
+    if (SERVER_ONLINE) { connectServerEvents(); mergeServerHistory(); }
     return true;
 }
 
@@ -269,6 +272,13 @@ function createChannel() {
     const channels = loadChannels();
     channels[id] = { id: id, name: name, type: type, createdAt: Date.now() };
     saveChannels(channels);
+    if (SERVER_ONLINE) {
+        fetch('/api/channels', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: id, name: name, type: type })
+        }).catch(function () {});
+    }
     nameInput.value = '';
     renderChannels();
     switchChannel(id);
@@ -276,13 +286,39 @@ function createChannel() {
     alert('✅ Готово! ID для приглашения:\n' + id);
 }
 
-function joinChannelById() {
+async function joinChannelById() {
     const input = document.getElementById('joinChannelId');
     const id = (input.value || '').trim();
     if (!id) return alert('Введите ID чата.');
+
+    if (SERVER_ONLINE) {
+        try {
+            const r = await fetch('/api/channels/join', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: id })
+            });
+            if (r.ok) {
+                const ch = await r.json();
+                const channels = loadChannels();
+                channels[ch.id] = ch;
+                saveChannels(channels);
+                switchChannel(ch.id);
+                input.value = '';
+                renderChannels();
+                closeChannelsModal();
+                devLog('Вход в чат по ID (сервер): ' + id);
+                return;
+            }
+            if (r.status === 404) {
+                return alert('❌ Чат с таким ID не найден на сервере.');
+            }
+        } catch (e) {}
+    }
+
     const channels = loadChannels();
     if (!channels[id]) {
-        return alert('❌ Чат с таким ID не найден.\n\nВход по ID работает для чатов, созданных в этом браузере (сайт без сервера — данные хранятся локально).');
+        return alert('❌ Чат с таким ID не найден.\n\nБез сервера вход по ID работает только для чатов, созданных в этом браузере.');
     }
     switchChannel(id);
     input.value = '';
@@ -380,6 +416,7 @@ function openChannelsModal() {
     modal.style.display = 'flex';
     renderChannels();
     renderFriends();
+    updateServerStatus();
     const me = document.getElementById('myUserId');
     if (me) me.innerText = activeSessionUser || 'гость';
 }
@@ -387,6 +424,111 @@ function openChannelsModal() {
 function closeChannelsModal() {
     const modal = document.getElementById('channelsModal');
     if (modal) modal.style.display = 'none';
+}
+
+// =========================================================================
+// СИНХРОНИЗАЦИЯ С СЕРВЕРОМ (если сайт открыт с сервера dev_hub_server)
+// На GitHub Pages / локальном файле сервера нет — работает автономно.
+// =========================================================================
+function updateServerStatus() {
+    const el = document.getElementById('serverStatus');
+    if (!el) return;
+    if (SERVER_ONLINE) {
+        el.innerText = 'онлайн';
+        el.style.color = '#4be3c8';
+    } else {
+        el.innerText = 'офлайн (локальный режим)';
+        el.style.color = '#a1a1aa';
+    }
+}
+
+function serverSendMessage(msg) {
+    if (!SERVER_ONLINE || !msg || !msg.id) return;
+    fetch('/api/send?channel=' + encodeURIComponent(currentChannelId), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(msg)
+    }).catch(function () {});
+}
+
+function handleIncomingMessage(msg) {
+    if (!msg || !msg.id) return;
+    if (localChatHistory.some(function (m) { return m.id === msg.id; })) return;
+    localChatHistory.push(msg);
+    saveChat();
+    updateChatUI();
+}
+
+function connectServerEvents() {
+    if (!SERVER_ONLINE) return;
+    if (serverEvents) { try { serverEvents.close(); } catch (e) {} serverEvents = null; }
+    try {
+        serverEvents = new EventSource('/api/events?channel=' + encodeURIComponent(currentChannelId));
+        serverEvents.onmessage = function (e) {
+            try {
+                const data = JSON.parse(e.data);
+                if (data && data.type === 'message') handleIncomingMessage(data.msg);
+            } catch (err) {}
+        };
+    } catch (e) {
+        SERVER_ONLINE = false;
+        updateServerStatus();
+    }
+}
+
+async function mergeServerHistory() {
+    if (!SERVER_ONLINE) return;
+    try {
+        const r = await fetch('/api/history?channel=' + encodeURIComponent(currentChannelId), { cache: 'no-store' });
+        if (!r.ok) return;
+        const arr = await r.json();
+        if (!Array.isArray(arr)) return;
+        let changed = false;
+        arr.forEach(function (m) {
+            if (m && m.id && !localChatHistory.some(function (x) { return x.id === m.id; })) {
+                localChatHistory.push(m);
+                changed = true;
+            }
+        });
+        if (changed) { saveChat(); updateChatUI(); }
+    } catch (e) {}
+}
+
+async function loadServerChannels() {
+    try {
+        const r = await fetch('/api/channels', { cache: 'no-store' });
+        if (!r.ok) return;
+        const list = await r.json();
+        if (!Array.isArray(list)) return;
+        const channels = loadChannels();
+        let changed = false;
+        list.forEach(function (c) {
+            if (c && c.id && !channels[c.id]) { channels[c.id] = c; changed = true; }
+        });
+        if (changed) {
+            saveChannels(channels);
+            const modal = document.getElementById('channelsModal');
+            if (modal && modal.style.display === 'flex') renderChannels();
+        }
+    } catch (e) {}
+}
+
+async function initServerSync() {
+    try {
+        const r = await fetch('/api/health', { cache: 'no-store' });
+        if (!r.ok) throw new Error('no server');
+        const d = await r.json();
+        if (!d || !d.ok) throw new Error('bad health');
+        SERVER_ONLINE = true;
+        updateServerStatus();
+        await loadServerChannels();
+        await mergeServerHistory();
+        connectServerEvents();
+        devLog('Синхронизация с сервером включена');
+    } catch (e) {
+        SERVER_ONLINE = false;
+        updateServerStatus();
+    }
 }
 
 // =========================================================================
@@ -722,6 +864,7 @@ function pushMessage(opts) {
     localChatHistory.push(msg);
     saveChat();
     updateChatUI();
+    if (SERVER_ONLINE) serverSendMessage(msg);
     return msg;
 }
 
@@ -1286,3 +1429,4 @@ loadChat();
 updateChannelLabel();
 loadUserIPAndCheckBan();
 autoLoginIfRemembered();
+initServerSync();
