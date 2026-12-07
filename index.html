@@ -3,48 +3,36 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GitHub Hub & Chat Pro (Автономный)</title>
+    <title>Hub & Chat Pro для Разработчиков</title>
+    <!-- Подсветка синтаксиса (Prism) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
     <style>
-        /* Общие настройки для всей страницы */
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #18181c; /* Глубокий тёмный фон */
-            color: #e1e1e6; /* Мягкий белый цвет для текста */
+            background-color: #18181c;
+            color: #e1e1e6;
             margin: 0;
             padding: 20px;
             height: 100vh;
             box-sizing: border-box;
         }
-
-        /* Главный контейнер хаба (сетка из панелей) */
         .container {
-            display: none; /* Изначально скрыт, откроется после авторизации */
+            display: none;
             gap: 20px;
-            max-width: 1600px;
+            max-width: 1400px;
             margin: 0 auto;
             height: calc(100vh - 40px);
         }
-
-        /* Общие стили для всех панелей */
-        .github-panel, .chat-panel, .admin-panel {
+        .github-panel, .chat-panel {
             flex: 1;
-            background-color: #202024; /* Контрастный тёмно-серый фон */
+            background-color: #202024;
             padding: 25px;
             border-radius: 12px;
-            border: 1px solid #2c2c35; /* Тонкая аккуратная рамка */
+            border: 1px solid #2c2c35;
             display: flex;
             flex-direction: column;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); /* Плавная тень */
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
         }
-
-        /* Секретная админ-панель (изначально скрыта) */
-        .admin-panel {
-            display: none;
-            background-color: #1a231a; /* Тёмно-зелёный оттенок для отличия */
-            border-color: #28a745;
-        }
-
-        /* Заголовки панелей */
         h3 {
             margin-top: 0;
             margin-bottom: 20px;
@@ -54,9 +42,7 @@
             border-bottom: 2px solid #2c2c35;
             padding-bottom: 10px;
         }
-
-        /* Все поля ввода */
-        input {
+        input, select {
             width: 100%;
             padding: 12px 16px;
             background-color: #18181c;
@@ -66,48 +52,27 @@
             margin-bottom: 15px;
             font-size: 0.95rem;
             outline: none;
-            transition: border-color 0.2s, box-shadow 0.2s;
             box-sizing: border-box;
         }
-
-        /* Подсветка полей ввода при клике */
-        input:focus {
-            border-color: #28a745; /* Зелёный фокус */
+        input:focus, select:focus {
+            border-color: #28a745;
             box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.2);
         }
-
-        /* Все кнопки на сайте */
         button {
             width: 100%;
             padding: 12px;
-            background-color: #28a745; /* Зелёный цвет */
+            background-color: #28a745;
             color: #ffffff;
             border: none;
             border-radius: 8px;
             font-size: 1rem;
             font-weight: 600;
             cursor: pointer;
-            transition: background-color 0.2s, transform 0.1s;
             margin-bottom: 15px;
         }
+        button:hover { background-color: #218838; }
+        button:active { transform: scale(0.98); }
 
-        button:hover {
-            background-color: #218838;
-        }
-
-        button:active {
-            transform: scale(0.98);
-        }
-
-        /* Кнопка сброса (красная) */
-        .btn-danger {
-            background-color: #dc3545;
-        }
-        .btn-danger:hover {
-            background-color: #bd2130;
-        }
-
-        /* Окна вывода информации */
         .output-box {
             flex: 1;
             background-color: #141416;
@@ -115,32 +80,68 @@
             border-radius: 8px;
             overflow-y: auto;
             border: 1px solid #2c2c35;
-            font-family: 'Consolas', 'Courier New', monospace;
-            font-size: 0.9rem;
+            font-size: 0.95rem;
             line-height: 1.5;
-            white-space: pre-wrap;
             margin-bottom: 15px;
         }
 
-        /* Блок ввода сообщений в самом низу чата */
+        /* 🌟 АНИМАЦИЯ И СДВИГ СООБЩЕНИЙ ЧАТА 🌟 */
+        .chat-message-row {
+            position: relative;
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 8px;
+            padding: 4px 0;
+        }
+        .chat-message-content {
+            background-color: #1c1c22;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border-left: 3px solid #3a3a44;
+            width: 100%;
+            font-family: 'Consolas', 'Courier New', monospace;
+            white-space: pre-wrap;
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+        .delete-btn-holder {
+            position: absolute;
+            left: 0;
+            top: 8px;
+            opacity: 0;
+            transform: scale(0.6);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            cursor: pointer;
+            z-index: 5;
+        }
+        .admin-mode-active .chat-message-row:hover .chat-message-content {
+            transform: translateX(35px);
+            border-left-color: #dc3545;
+        }
+        .admin-mode-active .chat-message-row:hover .delete-btn-holder {
+            opacity: 1;
+            transform: scale(1);
+        }
+        .trash-icon {
+            background: #dc3545;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            cursor: pointer;
+            margin: 0;
+            width: auto;
+        }
+        .trash-icon:hover { background: #bd2130; }
+
         .msg-input-block {
             display: flex;
             gap: 12px;
             align-items: center;
         }
-
-        .msg-input-block input {
-            flex: 1;
-            margin-bottom: 0;
-        }
-
-        .msg-input-block button {
-            width: auto;
-            padding: 12px 24px;
-            margin-bottom: 0;
-        }
-
-        /* --- СТИЛИ ДЛЯ ЭКРАНОВ ЗАЩИТЫ И АВТОРИЗАЦИИ --- */
+        .msg-input-block input { flex: 1; margin-bottom: 0; }
+        .msg-input-block button { width: auto; padding: 12px 24px; margin-bottom: 0; }
         .auth-screen {
             display: flex;
             position: fixed;
@@ -153,8 +154,8 @@
             justify-content: center;
             align-items: center;
             z-index: 8888;
+            overflow-y: auto;
         }
-
         .auth-card {
             background-color: #202024;
             padding: 35px;
@@ -164,19 +165,8 @@
             width: 340px;
             box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
         }
-
-        .auth-card p {
-            font-size: 0.95rem;
-            color: #a1a1aa;
-            margin-bottom: 20px;
-        }
-
-        .auth-card a {
-            text-decoration: none;
-            font-weight: 600;
-            transition: color 0.2s;
-        }
-
+        .auth-card p { font-size: 0.95rem; color: #a1a1aa; margin-bottom: 20px; }
+        .auth-card a { text-decoration: none; font-weight: 600; color: #28a745; cursor: pointer; }
         .banned-mask {
             display: none;
             position: fixed;
@@ -196,79 +186,279 @@
             text-shadow: 0 2px 8px rgba(0,0,0,0.5);
         }
     </style>
+    <!-- Стили бокового меню + новые компоненты (обновления №2-4) -->
+    <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-
-<!-- Экран критического бана за спам -->
-<div id="banScreen" class="banned-mask">ДОСТУП ЗАБЛОКИРОВАН НА 5 ДНЕЙ ЗА СПАМ!</div>
-
-<!-- Рубеж 1: Общий мастер-пароль доступа к сайту -->
-<div id="masterAuthScreen" class="auth-screen">
-    <div class="auth-card">
-        <h3>🔒 Доступ ограничен</h3>
-        <p>Введите общий мастер-пароль доступа к хабу:</p>
-        <input type="password" id="masterPassInput" placeholder="Мастер-пароль">
-        <button onclick="verifyMasterPassword()">Войти на сайт</button>
-    </div>
-</div>
-
-<!-- Рубеж 2: Личный аккаунт (Вход / Регистрация) -->
-<div id="userAuthScreen" class="auth-screen" style="display: none;">
-    <!-- Форма авторизации -->
-    <div class="auth-card" id="loginForm">
-        <h3>👤 Личный аккаунт</h3>
-        <input type="text" id="loginUsername" placeholder="Имя пользователя или ключ">
-        <input type="password" id="loginPassword" placeholder="Личный пароль">
-        <button onclick="loginUser()">Войти в профиль</button>
-        <p style="font-size:12px; margin-bottom: 0;">Ещё нет аккаунта? <a href="#" onclick="toggleAuthForms(true)" style="color:#28a745;">Создать аккаунт</a></p>
-    </div>
-    
-    <!-- Форма регистрации -->
-    <div class="auth-card" id="registerForm" style="display: none;">
-        <h3>📝 Регистрация профиля</h3>
-        <input type="text" id="regUsername" placeholder="Придумайте имя">
-        <input type="password" id="regPassword" placeholder="Придумайте пароль">
-        <button onclick="registerUser()" style="background:#007bff;">Зарегистрироваться</button>
-        <p style="font-size:12px; margin-bottom: 0;">Уже есть аккаунт? <a href="#" onclick="toggleAuthForms(false)" style="color:#007bff;">Войти в профиль</a></p>
-    </div>
-</div>
-
-<!-- Главный интерфейс сайта -->
-<div class="container" id="mainHub">
-    
-    <!-- СЕКРЕТНАЯ ТРЕТЬЯ ПАНЕЛЬ АДМИНИСТРАТОРА (Откроется только по ключу) -->
-    <div class="admin-panel" id="creatorPanel">
-        <h3 style="color: #28a745;">🛡️ Управление Создателя</h3>
-        <p style="font-size: 13px; color: #a1a1aa; margin-top: -10px;">Локальный фильтр безопасности хаба</p>
-        
-        <input type="text" id="newSpamWordInput" placeholder="Введите новое стоп-слово">
-        <button onclick="addNewSpamWord()">➕ Добавить слово спама</button>
-        <button onclick="showSpamWords()" style="background-color: #17a2b8;">🔍 Показать стоп-слова</button>
-        <button onclick="clearAllLogsAndData()" class="btn-danger">⚠️ Очистить все логи проекта</button>
-        
-        <div id="adminOutput" class="output-box" style="color: #a2ffa2;">Здесь будет выведен список запрещённых слов...</div>
-    </div>
-
-    <!-- Левая панель: Работа с GitHub -->
-    <div class="github-panel">
-        <h3>📦 GitHub Репозиторий</h3>
-        <input type="text" id="repoInput" placeholder="User/Repository (например, octocat/Hello-World)">
-        <button onclick="loadRepoFiles()">Показать файлы</button>
-        <div id="fileViewer" class="output-box">Список файлов появится здесь...</div>
-    </div>
-
-    <!-- Правая панель: Приватный чат команды -->
-    <div class="chat-panel">
-        <h3>💬 Чат разработчиков [<span id="currentUserLabel" style="color:#28a745;"></span>]</h3>
-        <div id="chatBox" class="output-box">Чат пуст. Начните общение...</div>
-        <div class="msg-input-block">
-            <input type="text" id="msgInput" placeholder="Введите сообщение..." onkeypress="if(event.key==='Enter') sendChatMessage()">
-            <button onclick="sendChatMessage()">Отправить</button>
+    <!-- 🚀 БОКОВОЕ МЕНЮ В СТИЛЕ DEV_HUB -->
+    <div class="rutube-sidebar" id="rutubeMenu">
+        <div class="rutube-item" onclick="toggleRutubeMenu()" style="color: #ffffff; margin-bottom: 20px;">
+            <span class="rutube-icon">☰</span>
+            <span class="rutube-text" style="font-weight: bold; letter-spacing: 0.5px;">dev_hub</span>
+        </div>
+        <div class="rutube-item" onclick="openSection('news')">
+            <span class="rutube-icon">📢</span>
+            <span class="rutube-text">Новости проекта</span>
+        </div>
+        <div class="rutube-item" onclick="openSection('repos')">
+            <span class="rutube-icon">📦</span>
+            <span class="rutube-text">Репозитории</span>
+        </div>
+        <div class="rutube-item" onclick="openSection('users')">
+            <span class="rutube-icon">👥</span>
+            <span class="rutube-text">Пользователи</span>
+        </div>
+        <div class="rutube-item" onclick="toggleDevPanel()">
+            <span class="rutube-icon">🧑‍💻</span>
+            <span class="rutube-text">Инструменты</span>
+        </div>
+        <div class="rutube-item" onclick="openSection('settings')">
+            <span class="rutube-icon">⚙️</span>
+            <span class="rutube-text">Настройки</span>
         </div>
     </div>
-</div>
 
-<!-- Подключаем логику сайта -->
-<script src="script.js"></script>
+    <!-- 1️⃣ ЭКРАН 1: Мастер-пароль -->
+    <div id="masterAuthScreen" class="auth-screen">
+        <div class="auth-card">
+            <h2>🔒 ДОСТУП ОГРАНИЧЕН</h2>
+            <p>Введите общий мастер-пароль доступа к хабу:</p>
+            <input type="password" id="masterPassInput" placeholder="Мастер-пароль">
+            <label class="terms-row">
+                <input type="checkbox" id="masterTermsCheck">
+                <span>Я принимаю <a onclick="openTerms()">пользовательское соглашение</a> (включая условия использования веб-камеры)</span>
+            </label>
+            <button onclick="verifyMasterPassword()">Войти на сайт</button>
+        </div>
+    </div>
+
+    <!-- 2️⃣ ЭКРАН 2: Вход / Регистрация -->
+    <div id="userAuthScreen" class="auth-screen" style="display: none;">
+        <div id="loginForm" class="auth-card">
+            <h2>👤 Личный аккаунт</h2>
+            <p>Войдите под своим ником разработчика</p>
+            <input type="text" id="loginUsername" placeholder="Имя пользователя или ключ">
+            <input type="password" id="loginPassword" placeholder="Пароль">
+            <button onclick="loginUser()">Войти в профиль</button>
+            <button class="face-btn" onclick="openFaceModal()">😊 Войти по лицу</button>
+            <p>Ещё нет аккаунта? <a onclick="toggleAuthForms(true)">Создать аккаунт</a></p>
+        </div>
+        <div id="registerForm" class="auth-card" style="display: none;">
+            <h2>📝 Регистрация профиля</h2>
+            <p>Создайте аккаунт для совместной работы</p>
+            <input type="text" id="regUsername" placeholder="Придумайте ник">
+            <input type="password" id="regPassword" placeholder="Придумайте пароль">
+            <label class="terms-row">
+                <input type="checkbox" id="regTermsCheck">
+                <span>Я принимаю <a onclick="openTerms()">пользовательское соглашение</a></span>
+            </label>
+            <button onclick="registerUser()">Зарегистрироваться</button>
+            <button class="face-btn" onclick="openFaceModal()">😊 Записать лицо</button>
+            <p>Уже есть аккаунт? <a onclick="toggleAuthForms(false)">Войти в профиль</a></p>
+        </div>
+    </div>
+
+    <!-- 3️⃣ ЭКРАН БАНА -->
+    <div id="banScreen" class="banned-mask">
+        <h1>🔒 ДОСТУП ЗАБЛОКИРОВАН АДМИНИСТРАЦИЕЙ ПРОЕКТА!</h1>
+        <p id="banInfoText">Ваш никнейм или IP-адрес находятся в чёрном списке за нарушение правил хаба.</p>
+    </div>
+
+    <!-- 4️⃣ ГЛАВНЫЙ ИНТЕРФЕЙС ХАБА -->
+    <div id="mainHub" class="container">
+
+        <!-- ЛЕВАЯ ПАНЕЛЬ -->
+        <div class="github-panel">
+            <h3>📦 GitHub Репозиторий</h3>
+            <input type="text" id="repoInput" placeholder="Укажите репозиторий (например: Автор/ИмяРепо)">
+            <button onclick="loadRepoFiles()">Показать файлы</button>
+            <div id="fileViewer" class="output-box">Список файлов появится здесь...</div>
+        </div>
+
+        <!-- ПРАВАЯ ПАНЕЛЬ -->
+        <div class="chat-panel">
+            <h3>💬 Чат разработчиков [<span id="currentUserLabel">Гость</span>]</h3>
+
+            <!-- 🛡️ ПАНЕЛЬ СОЗДАТЕЛЯ -->
+            <div id="creatorPanel" style="display: none; flex-direction: column; gap: 12px; margin-bottom: 15px; border: 1px dashed #ffc107; padding: 15px; border-radius: 8px; background-color: #26262b;">
+                <h4 style="margin: 0 0 5px 0; color: #ffc107; font-size: 1.1rem;">🛡️ Управление Создателя</h4>
+
+                <div style="border: 1px solid #3a3a44; padding: 12px; border-radius: 6px; background-color: #1c1c22;">
+                    <label style="font-size: 0.85rem; color: #a1a1aa; display: block; margin-bottom: 5px;">Выберите нарушителя:</label>
+                    <select id="banUserSelect" style="margin-bottom: 10px;"></select>
+
+                    <label style="font-size: 0.85rem; color: #a1a1aa; display: block; margin-bottom: 5px;">Срок блокировки:</label>
+                    <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+                        <div style="flex: 1; text-align: center;"><input type="number" id="banDays" min="0" value="0" style="margin:0; text-align:center;"><span style="font-size:0.75rem; color:#71717a;">Дни</span></div>
+                        <div style="flex: 1; text-align: center;"><input type="number" id="banHours" min="0" max="23" value="0" style="margin:0; text-align:center;"><span style="font-size:0.75rem; color:#71717a;">Часы</span></div>
+                        <div style="flex: 1; text-align: center;"><input type="number" id="banMinutes" min="0" max="59" value="5" style="margin:0; text-align:center;"><span style="font-size:0.75rem; color:#71717a;">Минуты</span></div>
+                    </div>
+                    <button onclick="banUserManualWithTime()" style="background-color: #dc3545; margin: 0;">⛔ Заблокировать аккаунт</button>
+                </div>
+
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <input type="text" id="newSpamWordInput" placeholder="Новое стоп-слово" style="margin:0; flex: 1;">
+                    <button onclick="addNewSpamWord()" style="margin:0; width:auto; white-space:nowrap; background-color: #28a745;">➕ Добавить</button>
+                    <button onclick="showSpamWords()" style="margin:0; width:auto; white-space:nowrap; background-color: #17a2b8;">🔍 Список слов</button>
+                </div>
+
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <input type="text" id="unbanUserInput" placeholder="Ник для разбана" style="margin:0; flex: 1;">
+                    <button onclick="unbanUserManual(document.getElementById('unbanUserInput').value.trim())" style="margin:0; width:auto; white-space:nowrap; background-color: #007bff;">✅ Разбанить</button>
+                    <button onclick="showBannedUsers()" style="margin:0; width:auto; white-space:nowrap; background-color: #17a2b8;">🔍 Список банов</button>
+                </div>
+
+                <div id="adminOutput" style="font-family: monospace; color: #ffc107; font-size: 0.85rem; white-space: pre-wrap; background: #141416; padding: 8px; border-radius: 4px; min-height: 20px; border: 1px solid #2c2c35;"></div>
+
+                <button onclick="clearAllChatMessages()" style="margin:0; background-color: #bd2130;">🗑 Удалить все сообщения чата</button>
+            </div>
+
+            <!-- Окно сообщений чата -->
+            <div id="chatBox" class="output-box">Чат пуст...</div>
+
+            <!-- Очередь прикреплённых файлов -->
+            <div id="queuedFiles" class="queued-files"></div>
+
+            <!-- Блок ввода: кнопка прикрепления + поле + отправка -->
+            <div class="msg-input-block">
+                <button type="button" class="icon-btn" title="Прикрепить файлы" onclick="document.getElementById('filePicker').click()">📎</button>
+                <input type="text" id="msgInput" placeholder="Введите сообщение, файл или ссылку на репозиторий...">
+                <button onclick="sendChatMessage()">Отправить</button>
+            </div>
+            <input type="file" id="filePicker" multiple style="display: none;" onchange="onFilesPicked(event)">
+        </div>
+    </div>
+
+    <!-- 🧑‍💻 ПАНЕЛЬ РАЗРАБОТЧИКА (Обновление №3) -->
+    <div class="dev-panel" id="devPanel">
+        <div class="dev-panel-head">
+            <span>🧑‍💻 Панель разработчика</span>
+            <button class="dev-close" onclick="toggleDevPanel()">✕</button>
+        </div>
+        <div class="dev-tabs">
+            <div class="dev-tab active" data-tab="code" onclick="openDevTab('code')">Код</div>
+            <div class="dev-tab" data-tab="console" onclick="openDevTab('console')">Консоль</div>
+            <div class="dev-tab" data-tab="tools" onclick="openDevTab('tools')">Инструменты</div>
+        </div>
+
+        <div class="dev-view active" data-view="code">
+            <label class="dev-label">Язык</label>
+            <select id="devCodeLang">
+                <option value="javascript">JavaScript</option>
+                <option value="typescript">TypeScript</option>
+                <option value="python">Python</option>
+                <option value="html">HTML</option>
+                <option value="css">CSS</option>
+                <option value="json">JSON</option>
+                <option value="bash">Bash</option>
+                <option value="sql">SQL</option>
+                <option value="java">Java</option>
+                <option value="cpp">C++</option>
+                <option value="csharp">C#</option>
+                <option value="php">PHP</option>
+                <option value="none">Другое</option>
+            </select>
+            <textarea id="devCodeInput" class="dev-code-input" placeholder="Вставьте фрагмент кода..."></textarea>
+            <div class="dev-btn-row">
+                <button onclick="sendCodeFromComposer()">Отправить в чат</button>
+                <button class="secondary" onclick="copyComposerCode()">Скопировать</button>
+            </div>
+        </div>
+
+        <div class="dev-view" data-view="console">
+            <div class="dev-btn-row">
+                <button class="secondary" onclick="clearDevLogs()">Очистить лог</button>
+            </div>
+            <div id="devLog" class="dev-log"></div>
+        </div>
+
+        <div class="dev-view" data-view="tools">
+            <pre id="devStorageInfo" class="dev-storage"></pre>
+            <button onclick="exportChat()">⬇ Экспорт чата (JSON)</button>
+            <button class="secondary" onclick="updateStorageInfo()">🔄 Обновить инфо</button>
+            <button class="danger" onclick="resetAllData()">🗑 Сбросить все данные</button>
+        </div>
+    </div>
+
+    <!-- 😊 МОДАЛКА ВХОДА ПО ЛИЦУ (Обновление №4) -->
+    <div class="face-modal" id="faceModal" style="display: none;">
+        <div class="face-card">
+            <h2>😊 Вход по лицу</h2>
+            <p class="face-privacy">🔒 Данные скана лица хранятся ТОЛЬКО в вашем браузере (localStorage). Фото и биометрия никуда не отправляются на сервер.</p>
+            <div class="face-video-wrap">
+                <video id="faceVideo" autoplay muted playsinline></video>
+                <div class="face-oval"></div>
+            </div>
+            <div class="face-status" id="faceStatus">Подготовка...</div>
+            <div class="face-actions">
+                <button onclick="registerFaceNow()">📸 Записать моё лицо</button>
+                <button class="secondary" onclick="loginWithFace()">✅ Войти по лицу</button>
+                <button class="danger" onclick="closeFaceModal()">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 📜 ПОЛЬЗОВАТЕЛЬСКОЕ СОГЛАШЕНИЕ -->
+    <div class="modal-overlay" id="termsModal">
+        <div class="modal-card">
+            <h2>📜 Пользовательское соглашение</h2>
+            <div class="terms-text">
+                <h4>1. Общие положения</h4>
+                <p>Используя хаб разработчиков (dev_hub), вы соглашаетесь соблюдать настоящие правила. Несоблюдение может привести к блокировке аккаунта.</p>
+
+                <h4>2. Правила общения</h4>
+                <p>Запрещены спам, реклама, оскорбления и распространение вредоносного кода. За нарушения предусмотрены предупреждение и последующая блокировка (в том числе по IP).</p>
+
+                <h4>3. Файлы и репозитории</h4>
+                <p>Отправляя файлы, вы подтверждаете, что имеете право ими делиться. Ответственность за содержимое загруженных файлов и ссылок несёт отправитель.</p>
+
+                <h4>4. Веб-камера и данные лица</h4>
+                <p>Функция «Вход по лицу» использует веб-камеру вашего устройства. Биометрический дескриптор (слепок) вычисляется и хранится <b>исключительно в вашем браузере</b> (localStorage). Фото, видео и биометрия <b>не отправляются на сервер</b>. Вы можете удалить данные лица и отключить камеру в любой момент в настройках аккаунта. Доступ к камере запрашивается только с вашего разрешения.</p>
+
+                <h4>5. Отказ от ответственности</h4>
+                <p>Сервис предоставляется «как есть». Администрация не несёт ответственности за возможные сбои, потерю локальных данных браузера или действия третьих лиц.</p>
+            </div>
+            <div class="modal-actions">
+                <button onclick="acceptTerms()">✅ Принять</button>
+                <button class="secondary" onclick="closeTerms()">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ⚙️ НАСТРОЙКИ АККАУНТА -->
+    <div class="modal-overlay" id="accountModal">
+        <div class="modal-card">
+            <h2>⚙️ Настройки аккаунта</h2>
+            <div class="settings-user" id="accountUserLabel"></div>
+
+            <div id="accPassBlock" class="settings-field">
+                <label>Смена пароля</label>
+                <input type="password" id="accOldPass" placeholder="Текущий пароль">
+                <input type="password" id="accNewPass" placeholder="Новый пароль">
+                <button onclick="changeAccountPassword()">Сменить пароль</button>
+            </div>
+
+            <div class="settings-field">
+                <label>Данные лица</label>
+                <div class="settings-faceinfo" id="accFaceInfo"></div>
+            </div>
+
+            <div class="settings-actions">
+                <button class="secondary" onclick="reRecordFace()">📸 Перезаписать лицо</button>
+                <button class="danger" onclick="deleteFaceData()">🗑 Удалить данные лица</button>
+                <button class="secondary" onclick="logoutUser()">🚪 Выйти из аккаунта</button>
+                <button onclick="closeAccountSettings()">Закрыть</button>
+            </div>
+
+            <div id="accOutput" class="settings-output"></div>
+        </div>
+    </div>
+
+    <!-- Библиотеки -->
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+    <!-- Логика сайта -->
+    <script src="script.js"></script>
+    <script src="face.js"></script>
 </body>
 </html>
