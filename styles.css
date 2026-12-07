@@ -11,7 +11,7 @@ body {
 .container {
     display: none;
     gap: 20px;
-    max-width: 1400px;
+    max-width: 1800px;
     margin: 0 auto 0 90px !important;
     height: calc(100vh - 40px);
     transition: margin-left 0.2s ease;
@@ -627,12 +627,12 @@ button.danger:hover { background: #bd2130; }
    ЧАТ СДЕЛАН ШИРЕ (больше места для сообщений)
    ===================================================================== */
 .chat-panel {
-    flex: 2.4;
+    flex: 3.4;
     min-width: 0;
 }
 .github-panel {
     flex: 1;
-    min-width: 240px;
+    min-width: 200px;
 }
 
 /* =====================================================================
