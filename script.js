@@ -16,12 +16,15 @@ let allProjectReposList = ["Roma/dev-hub", "Vova/test-project"];
 
 // Состояние сессии и чата
 let localChatHistory = [];
+let currentChannelId = 'main';
 let queuedFiles = [];
 let userIP = "127.0.0.1";
 let activeSessionUser = "";
 
 const BANS_KEY = 'hub_banned_users';
 const CHAT_KEY = 'hub_chat_history';
+const CHANNELS_KEY = 'hub_channels';
+const FRIENDS_KEY = 'hub_friends';
 
 // Лог для панели разработчика
 let devLogs = [];
@@ -178,9 +181,13 @@ async function downloadFile(id, name, mime) {
 // =========================================================================
 // СОХРАНЕНИЕ / ВОССТАНОВЛЕНИЕ ЧАТА
 // =========================================================================
+function chatStorageKey(id) {
+    return 'hub_chat_' + id;
+}
+
 function saveChat() {
     try {
-        localStorage.setItem(CHAT_KEY, JSON.stringify(localChatHistory));
+        localStorage.setItem(chatStorageKey(currentChannelId), JSON.stringify(localChatHistory));
     } catch (e) {
         devLog('Не удалось сохранить чат: ' + e.message, 'warn');
     }
@@ -188,13 +195,198 @@ function saveChat() {
 
 function loadChat() {
     try {
-        const raw = JSON.parse(localStorage.getItem(CHAT_KEY) || "[]");
-        if (Array.isArray(raw)) {
-            localChatHistory = raw.filter(m => m && typeof m === 'object' && m.id);
+        let raw = JSON.parse(localStorage.getItem(chatStorageKey(currentChannelId)) || "null");
+        if (!Array.isArray(raw) && currentChannelId === 'main') {
+            // Переносим старую общую историю в основной канал
+            const legacy = localStorage.getItem(CHAT_KEY);
+            if (legacy) raw = JSON.parse(legacy);
         }
+        if (!Array.isArray(raw)) raw = [];
+        localChatHistory = raw.filter(m => m && typeof m === 'object' && m.id);
     } catch (e) {
         localChatHistory = [];
     }
+}
+
+// =========================================================================
+// КАНАЛЫ (ЧАТЫ / ГРУППЫ) И ДРУЗЬЯ
+// =========================================================================
+function loadChannels() {
+    let ch = null;
+    try { ch = JSON.parse(localStorage.getItem(CHANNELS_KEY) || 'null'); } catch (e) { ch = null; }
+    if (!ch || typeof ch !== 'object' || Array.isArray(ch)) {
+        ch = { 'main': { id: 'main', name: 'Общий чат', type: 'group', createdAt: Date.now() } };
+        localStorage.setItem(CHANNELS_KEY, JSON.stringify(ch));
+    }
+    if (!ch['main']) {
+        ch['main'] = { id: 'main', name: 'Общий чат', type: 'group', createdAt: Date.now() };
+        localStorage.setItem(CHANNELS_KEY, JSON.stringify(ch));
+    }
+    return ch;
+}
+
+function saveChannels(channels) {
+    localStorage.setItem(CHANNELS_KEY, JSON.stringify(channels));
+}
+
+function loadFriends() {
+    try {
+        const f = JSON.parse(localStorage.getItem(FRIENDS_KEY) || '[]');
+        return Array.isArray(f) ? f : [];
+    } catch (e) { return []; }
+}
+
+function saveFriends(f) {
+    localStorage.setItem(FRIENDS_KEY, JSON.stringify(f));
+}
+
+function updateChannelLabel() {
+    const el = document.getElementById('currentChannelLabel');
+    if (!el) return;
+    const ch = loadChannels()[currentChannelId];
+    el.innerText = ch ? ch.name : 'Чат';
+}
+
+function switchChannel(id) {
+    const channels = loadChannels();
+    if (!channels[id]) return false;
+    saveChat();
+    currentChannelId = id;
+    localStorage.setItem('hub_current_channel', id);
+    loadChat();
+    updateChannelLabel();
+    updateChatUI();
+    return true;
+}
+
+function createChannel() {
+    const nameInput = document.getElementById('newChannelName');
+    const typeInput = document.getElementById('newChannelType');
+    const name = (nameInput.value || '').trim();
+    const type = (typeInput && typeInput.value === 'chat') ? 'chat' : 'group';
+    if (!name) return alert('Введите название чата или группы.');
+    const id = (type === 'group' ? 'grp-' : 'chat-') + Math.random().toString(36).slice(2, 8);
+    const channels = loadChannels();
+    channels[id] = { id: id, name: name, type: type, createdAt: Date.now() };
+    saveChannels(channels);
+    nameInput.value = '';
+    renderChannels();
+    switchChannel(id);
+    devLog((type === 'group' ? 'Создана группа: ' : 'Создан чат: ') + name + ' (' + id + ')');
+    alert('✅ Готово! ID для приглашения:\n' + id);
+}
+
+function joinChannelById() {
+    const input = document.getElementById('joinChannelId');
+    const id = (input.value || '').trim();
+    if (!id) return alert('Введите ID чата.');
+    const channels = loadChannels();
+    if (!channels[id]) {
+        return alert('❌ Чат с таким ID не найден.\n\nВход по ID работает для чатов, созданных в этом браузере (сайт без сервера — данные хранятся локально).');
+    }
+    switchChannel(id);
+    input.value = '';
+    renderChannels();
+    closeChannelsModal();
+    devLog('Вход в чат по ID: ' + id);
+}
+
+function addFriend() {
+    const input = document.getElementById('newFriendName');
+    const name = (input.value || '').trim();
+    if (!name) return alert('Введите ник друга.');
+    const friends = loadFriends();
+    if (friends.includes(name)) return alert('Этот друг уже в списке.');
+    friends.push(name);
+    saveFriends(friends);
+    input.value = '';
+    renderFriends();
+    devLog('Добавлен друг: ' + name);
+}
+
+function removeFriend(name) {
+    saveFriends(loadFriends().filter(f => f !== name));
+    renderFriends();
+}
+
+function renderChannels() {
+    const box = document.getElementById('channelsList');
+    if (!box) return;
+    const channels = loadChannels();
+    box.innerHTML = '';
+    Object.values(channels).forEach(ch => {
+        const row = document.createElement('div');
+        row.className = 'channel-row' + (ch.id === currentChannelId ? ' active' : '');
+
+        const info = document.createElement('div');
+        info.className = 'channel-info';
+        const nm = document.createElement('span');
+        nm.className = 'channel-name';
+        nm.innerText = (ch.type === 'group' ? '👥 ' : '💬 ') + ch.name;
+        const idEl = document.createElement('span');
+        idEl.className = 'channel-id';
+        idEl.innerText = ch.id;
+        info.appendChild(nm);
+        info.appendChild(idEl);
+
+        const btn = document.createElement('button');
+        btn.className = 'channel-open';
+        btn.innerText = ch.id === currentChannelId ? 'Текущий' : 'Открыть';
+        btn.disabled = (ch.id === currentChannelId);
+        btn.onclick = function () {
+            switchChannel(ch.id);
+            renderChannels();
+            closeChannelsModal();
+        };
+
+        row.appendChild(info);
+        row.appendChild(btn);
+        box.appendChild(row);
+    });
+}
+
+function renderFriends() {
+    const box = document.getElementById('friendsList');
+    if (!box) return;
+    const friends = loadFriends();
+    box.innerHTML = '';
+    if (!friends.length) {
+        const empty = document.createElement('div');
+        empty.className = 'friends-empty';
+        empty.innerText = 'Пока нет друзей';
+        box.appendChild(empty);
+        return;
+    }
+    friends.forEach(name => {
+        const row = document.createElement('div');
+        row.className = 'friend-row';
+        const nm = document.createElement('span');
+        nm.className = 'friend-name';
+        nm.innerText = '👤 ' + name;
+        const btn = document.createElement('button');
+        btn.className = 'friend-remove';
+        btn.innerText = '✕';
+        btn.title = 'Удалить из друзей';
+        btn.onclick = function () { removeFriend(name); };
+        row.appendChild(nm);
+        row.appendChild(btn);
+        box.appendChild(row);
+    });
+}
+
+function openChannelsModal() {
+    const modal = document.getElementById('channelsModal');
+    if (!modal) return;
+    modal.style.display = 'flex';
+    renderChannels();
+    renderFriends();
+    const me = document.getElementById('myUserId');
+    if (me) me.innerText = activeSessionUser || 'гость';
+}
+
+function closeChannelsModal() {
+    const modal = document.getElementById('channelsModal');
+    if (modal) modal.style.display = 'none';
 }
 
 // =========================================================================
@@ -1087,6 +1279,10 @@ function initPrism() {
 }
 
 initPrism();
+loadChannels();
+const _savedChannel = localStorage.getItem('hub_current_channel');
+if (_savedChannel && loadChannels()[_savedChannel]) currentChannelId = _savedChannel;
 loadChat();
+updateChannelLabel();
 loadUserIPAndCheckBan();
 autoLoginIfRemembered();
