@@ -1,36 +1,37 @@
-/* Общие настройки для всей страницы */
 body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background-color: #18181c; /* Глубокий тёмный фон */
-    color: #e1e1e6; /* Мягкий белый цвет для текста, чтобы не резало глаза */
+    background-color: #18181c;
+    color: #e1e1e6;
     margin: 0;
     padding: 20px;
     height: 100vh;
     box-sizing: border-box;
 }
 
-/* Главный контейнер хаба (сетка из двух панелей) */
 .container {
-    display: none; /* Изначально скрыт, открывается после авторизации */
+    display: none;
     gap: 20px;
     max-width: 1400px;
-    margin: 0 auto;
+    margin: 0 auto 0 90px !important;
     height: calc(100vh - 40px);
+    transition: margin-left 0.2s ease;
 }
 
-/* Общие стили для левой и правой панелей */
+.rutube-sidebar.open ~ .container {
+    margin-left: 240px !important;
+}
+
 .github-panel, .chat-panel {
     flex: 1;
-    background-color: #202024; /* Контрастный тёмно-серый фон панелей */
+    background-color: #202024;
     padding: 25px;
     border-radius: 12px;
-    border: 1px solid #2c2c35; /* Тонкая аккуратная рамка */
+    border: 1px solid #2c2c35;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); /* Плавная тень */
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 
-/* Заголовки панелей */
 h3 {
     margin-top: 0;
     margin-bottom: 20px;
@@ -41,7 +42,6 @@ h3 {
     padding-bottom: 10px;
 }
 
-/* Все поля ввода (логин, пароль, сообщения, репозиторий) */
 input {
     width: 100%;
     padding: 12px 16px;
@@ -56,17 +56,15 @@ input {
     box-sizing: border-box;
 }
 
-/* Подсветка полей ввода при клике */
 input:focus {
-    border-color: #28a745; /* Зелёный фокус */
+    border-color: #28a745;
     box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.2);
 }
 
-/* Все кнопки на сайте */
 button {
     width: 100%;
     padding: 12px;
-    background-color: #28a745; /* Фирменный зелёный цвет */
+    background-color: #28a745;
     color: #ffffff;
     border: none;
     border-radius: 8px;
@@ -77,17 +75,14 @@ button {
     margin-bottom: 15px;
 }
 
-/* Кнопка при наведении курсора */
 button:hover {
     background-color: #218838;
 }
 
-/* Кнопка при нажатии */
 button:active {
     transform: scale(0.98);
 }
 
-/* Окна вывода (Просмотрщик файлов GitHub и Окно сообщений чата) */
 .output-box {
     flex: 1;
     background-color: #141416;
@@ -95,36 +90,30 @@ button:active {
     border-radius: 8px;
     overflow-y: auto;
     border: 1px solid #2c2c35;
-    font-family: 'Consolas', 'Courier New', monospace; /* Специальный шрифт для кода */
+    font-family: 'Consolas', 'Courier New', monospace;
     font-size: 0.9rem;
     line-height: 1.5;
     white-space: pre-wrap;
     margin-bottom: 15px;
 }
 
-/* Блок ввода сообщений в самом низу чата */
 .msg-input-block {
     display: flex;
     gap: 12px;
     align-items: center;
 }
 
-/* Поле ввода сообщения в блоке шире, чем кнопка */
 .msg-input-block input {
     flex: 1;
     margin-bottom: 0;
 }
 
-/* Кнопка отправки сообщения */
 .msg-input-block button {
     width: auto;
     padding: 12px 24px;
     margin-bottom: 0;
 }
 
-/* --- СТИЛИ ДЛЯ ЭКРАНОВ ЗАЩИТЫ И АВТОРИЗАЦИИ --- */
-
-/* Полноэкранные маски (Общий вход, Личный вход, Регистрация) */
 .auth-screen {
     display: flex;
     position: fixed;
@@ -139,7 +128,6 @@ button:active {
     z-index: 8888;
 }
 
-/* Карточка авторизации по центру экрана */
 .auth-card {
     background-color: #202024;
     padding: 35px;
@@ -150,29 +138,26 @@ button:active {
     box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
 }
 
-/* Текст внутри карточек авторизации */
 .auth-card p {
     font-size: 0.95rem;
     color: #a1a1aa;
     margin-bottom: 20px;
 }
 
-/* Ссылки переключения (Войти / Создать аккаунт) */
 .auth-card a {
     text-decoration: none;
     font-weight: 600;
     transition: color 0.2s;
 }
 
-/* Полноэкранный банер критического бана за спам */
 .banned-mask {
-    display: none; /* Показывается только нарушителям */
+    display: none;
     position: fixed;
     top: 0;
     left: 0;
     width: 100%;
     height: 100%;
-    background-color: #7a1515; /* Тёмно-красный тревожный фон */
+    background-color: #7a1515;
     color: #ffffff;
     flex-direction: column;
     justify-content: center;
@@ -182,4 +167,458 @@ button:active {
     letter-spacing: 1px;
     z-index: 9999;
     text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+}
+
+/* СТИЛИ RUTUBE-МЕНЮ */
+.rutube-sidebar {
+    width: 70px;
+    background-color: #1b1b1f;
+    border-right: 1px solid #26262b;
+    height: 100vh;
+    position: fixed;
+    top: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 15px 5px;
+    box-sizing: border-box;
+    transition: width 0.2s ease;
+    overflow: hidden;
+    white-space: nowrap;
+    z-index: 9999;
+}
+
+.rutube-sidebar.open {
+    width: 220px;
+}
+
+.rutube-item {
+    display: flex;
+    align-items: center;
+    padding: 14px 18px;
+    color: #a5a5b2;
+    cursor: pointer;
+    border-radius: 10px;
+    margin-bottom: 8px;
+}
+
+.rutube-item:hover {
+    background-color: #26262b;
+    color: #ffffff;
+}
+
+.rutube-icon {
+    min-width: 35px;
+    text-align: center;
+    font-size: 1.2rem;
+}
+
+.rutube-text {
+    font-size: 0.95rem;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+.rutube-sidebar.open .rutube-text {
+    opacity: 1;
+}
+
+/* =====================================================================
+   ОБНОВЛЕНИЕ №2: файлы в чате и карточки репозиториев
+   ===================================================================== */
+.icon-btn {
+    width: auto;
+    min-width: 46px;
+    margin: 0;
+    padding: 12px 14px;
+    background: #2d2d38;
+    font-size: 1.1rem;
+}
+.icon-btn:hover { background: #3a3a48; }
+
+.queued-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.file-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #2a2a34;
+    border: 1px solid #3a3a44;
+    border-radius: 20px;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+    color: #cfcfda;
+    max-width: 100%;
+}
+.file-chip-x {
+    width: auto;
+    background: transparent;
+    color: #ff6b6b;
+    border: none;
+    padding: 0 2px;
+    margin: 0;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+.file-chip-x:hover { background: transparent; color: #ff3b3b; }
+
+.chat-files {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+}
+.chat-file {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #16161c;
+    border: 1px solid #33333f;
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+.chat-file-icon { font-size: 1rem; }
+.chat-file-name {
+    flex: 1;
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.chat-file-dl {
+    width: auto;
+    margin: 0;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    background: #0d6efd;
+}
+.chat-file-dl:hover { background: #0b5ed7; }
+
+.repo-card {
+    margin-top: 8px;
+    border: 1px solid #3a3a44;
+    border-left: 3px solid #6f42c1;
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #16161c;
+}
+.repo-card-title {
+    color: #8f7bff;
+    font-weight: 600;
+    text-decoration: none;
+    font-size: 0.95rem;
+}
+.repo-card-title:hover { text-decoration: underline; }
+.repo-card-desc { font-size: 0.82rem; color: #a9abc6; margin: 4px 0; }
+.repo-card-info { font-size: 0.78rem; color: #7d7f9c; }
+.repo-card-loading { font-size: 0.82rem; color: #7d7f9c; }
+
+/* =====================================================================
+   ОБНОВЛЕНИЕ №3: код с подсветкой и панель разработчика
+   ===================================================================== */
+.msg-head { margin-bottom: 4px; }
+.msg-author { font-size: 0.78rem; color: #8a8ca6; }
+.msg-text { white-space: pre-wrap; }
+.system-msg { color: #ffc107; font-style: italic; }
+
+.code-block {
+    margin-top: 8px;
+    border: 1px solid #2c2c35;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #0d0d12;
+}
+.code-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 10px;
+    background: #1c1c24;
+    border-bottom: 1px solid #2c2c35;
+}
+.code-lang { font-size: 0.78rem; color: #8f9bff; text-transform: uppercase; letter-spacing: 0.5px; }
+.code-copy {
+    width: auto;
+    margin: 0;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    background: #34343f;
+}
+.code-copy:hover { background: #43434f; }
+.code-pre {
+    margin: 0;
+    max-height: 340px;
+    overflow: auto;
+    padding: 12px;
+    font-size: 0.85rem;
+}
+.code-pre code { font-family: 'Consolas', 'Courier New', monospace; }
+
+.dev-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 400px;
+    max-width: 92vw;
+    height: 100vh;
+    background: #1b1b22;
+    border-left: 1px solid #2c2c35;
+    box-shadow: -8px 0 30px rgba(0, 0, 0, 0.5);
+    transform: translateX(105%);
+    transition: transform 0.25s ease;
+    z-index: 9000;
+    display: flex;
+    flex-direction: column;
+}
+.dev-panel.open { transform: translateX(0); }
+.dev-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 18px;
+    font-weight: 600;
+    border-bottom: 1px solid #2c2c35;
+}
+.dev-close { width: auto; margin: 0; padding: 4px 10px; background: #3a3a46; }
+.dev-tabs { display: flex; border-bottom: 1px solid #2c2c35; }
+.dev-tab {
+    flex: 1;
+    text-align: center;
+    padding: 10px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: #9a9cb5;
+    border-bottom: 2px solid transparent;
+}
+.dev-tab.active { color: #fff; border-bottom-color: #28a745; }
+.dev-view {
+    display: none;
+    padding: 16px;
+    overflow-y: auto;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+}
+.dev-view.active { display: flex; }
+.dev-label { font-size: 0.8rem; color: #9a9cb5; }
+.dev-code-input {
+    width: 100%;
+    min-height: 200px;
+    flex: 1;
+    resize: vertical;
+    background: #141419;
+    color: #e1e1e6;
+    border: 1px solid #3a3a44;
+    border-radius: 8px;
+    padding: 10px;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 0.85rem;
+}
+.dev-btn-row { display: flex; gap: 8px; }
+.dev-btn-row button { margin: 0; }
+button.secondary { background: #3a3a46; }
+button.secondary:hover { background: #474754; }
+button.danger { background: #dc3545; }
+button.danger:hover { background: #bd2130; }
+.dev-log {
+    flex: 1;
+    overflow-y: auto;
+    background: #0e0e12;
+    border: 1px solid #2c2c35;
+    border-radius: 8px;
+    padding: 10px;
+    font-family: 'Consolas', monospace;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    min-height: 200px;
+}
+.dev-log-row { padding: 2px 0; border-bottom: 1px dashed #22222b; }
+.dev-log-row.warn { color: #ffc107; }
+.dev-log-row.error { color: #ff6b6b; }
+.dev-storage {
+    background: #0e0e12;
+    border: 1px solid #2c2c35;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 0.8rem;
+    white-space: pre-wrap;
+    color: #b6b8d0;
+}
+
+/* =====================================================================
+   ОБНОВЛЕНИЕ №4: вход по лицу
+   ===================================================================== */
+.face-btn { background: #6f42c1; }
+.face-btn:hover { background: #5a34a8; }
+.face-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    z-index: 9500;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+.face-card {
+    background: #202024;
+    border: 1px solid #2c2c35;
+    border-radius: 14px;
+    padding: 24px;
+    width: 460px;
+    max-width: 100%;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+.face-card h2 { margin-top: 0; }
+.face-privacy {
+    font-size: 0.82rem;
+    color: #4be3c8;
+    background: #16302b;
+    border: 1px solid #1f4a40;
+    border-radius: 8px;
+    padding: 10px;
+    line-height: 1.4;
+}
+.face-video-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #000;
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 14px 0;
+}
+.face-video-wrap video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+}
+.face-oval {
+    position: absolute;
+    top: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 55%;
+    height: 76%;
+    border: 2px dashed rgba(75, 227, 200, 0.7);
+    border-radius: 50%;
+    pointer-events: none;
+}
+.face-status {
+    font-size: 0.9rem;
+    color: #cfcfda;
+    min-height: 40px;
+    margin-bottom: 12px;
+}
+.face-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.face-actions button { margin: 0; }
+
+/* =====================================================================
+   ПОЛЬЗОВАТЕЛЬСКОЕ СОГЛАШЕНИЕ И НАСТРОЙКИ АККАУНТА
+   ===================================================================== */
+.terms-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: #a1a1aa;
+    text-align: left;
+    margin: 4px 0 16px;
+    line-height: 1.4;
+}
+.terms-row input[type="checkbox"] {
+    width: auto;
+    flex: 0 0 auto;
+    margin: 3px 0 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    accent-color: #28a745;
+}
+.terms-row a { color: #4be3c8; cursor: pointer; text-decoration: underline; }
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    z-index: 9600;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+.modal-overlay.open { display: flex; }
+.modal-card {
+    background: #202024;
+    border: 1px solid #2c2c35;
+    border-radius: 14px;
+    padding: 24px;
+    width: 520px;
+    max-width: 100%;
+    max-height: 85vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+.modal-card h2 { margin-top: 0; }
+.terms-text {
+    font-size: 0.85rem;
+    color: #b6b8d0;
+    line-height: 1.6;
+    text-align: left;
+}
+.terms-text h4 { color: #ffffff; margin: 14px 0 6px; }
+.terms-text p { margin: 0 0 6px; }
+.modal-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+}
+.modal-actions button { margin: 0; }
+
+.settings-user {
+    font-size: 0.95rem;
+    color: #4be3c8;
+    margin-bottom: 14px;
+    font-weight: 600;
+}
+.settings-field { margin-bottom: 16px; }
+.settings-field label {
+    display: block;
+    font-size: 0.8rem;
+    color: #a1a1aa;
+    margin-bottom: 6px;
+}
+.settings-field input { margin-bottom: 8px; }
+.settings-field button { margin: 0; }
+.settings-faceinfo {
+    background: #141416;
+    border: 1px solid #2c2c35;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 0.85rem;
+    color: #cfcfda;
+}
+.settings-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.settings-actions button { margin: 0; }
+.settings-output {
+    margin-top: 12px;
+    font-family: 'Consolas', monospace;
+    font-size: 0.85rem;
+    color: #4be3c8;
+    white-space: pre-wrap;
 }
