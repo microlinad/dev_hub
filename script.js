@@ -22,6 +22,8 @@ let userIP = "127.0.0.1";
 let activeSessionUser = "";
 let SERVER_ONLINE = false;
 let serverEvents = null;
+let AI_AVAILABLE = false;
+let aiMode = false;
 
 const BANS_KEY = 'hub_banned_users';
 const CHAT_KEY = 'hub_chat_history';
@@ -434,11 +436,58 @@ function updateServerStatus() {
     const el = document.getElementById('serverStatus');
     if (!el) return;
     if (SERVER_ONLINE) {
-        el.innerText = 'онлайн';
+        el.innerText = 'онлайн · AI: ' + (AI_AVAILABLE ? 'вкл' : 'нет ключа');
         el.style.color = '#4be3c8';
     } else {
         el.innerText = 'офлайн (локальный режим)';
         el.style.color = '#a1a1aa';
+    }
+}
+
+function toggleAiMode() {
+    aiMode = !aiMode;
+    const b = document.getElementById('aiToggleBtn');
+    if (b) {
+        b.classList.toggle('active', aiMode);
+        b.title = 'Режим AI (Gemini): ' + (aiMode ? 'включён' : 'выключен');
+    }
+    devLog('Режим AI: ' + (aiMode ? 'включён' : 'выключен'));
+}
+
+async function askGemini(prompt, excludeId) {
+    if (!prompt) return;
+    if (!SERVER_ONLINE) {
+        pushMessage({ name: '🤖 Gemini', text: '⚠️ AI работает только через сервер dev_hub_server (откройте сайт по http://localhost:3000).', system: true });
+        return;
+    }
+    if (!AI_AVAILABLE) {
+        pushMessage({ name: '🤖 Gemini', text: '⚠️ На сервере не задан ключ Gemini. Впишите его в D:\\dev_hub_server\\data\\gemini_key.txt и перезапустите сервер.', system: true });
+        return;
+    }
+    const history = localChatHistory
+        .filter(function (m) {
+            return m && m.text && !m.system && m.id !== excludeId &&
+                m.name !== '🤖 Gemini' && m.name !== currentDisplayName();
+        })
+        .slice(-10)
+        .map(function (m) {
+            return { role: m.name === '🤖 Gemini' ? 'model' : 'user', text: (m.name ? m.name + ': ' : '') + m.text };
+        });
+    try {
+        const r = await fetch('/api/ai', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt: prompt, history: history })
+        });
+        const d = await r.json();
+        if (!r.ok) {
+            pushMessage({ name: '🤖 Gemini', text: '⚠️ ' + (d.error || 'Ошибка AI'), system: true });
+            return;
+        }
+        pushMessage({ name: '🤖 Gemini', text: d.text || '(пустой ответ)' });
+        devLog('Gemini ответил');
+    } catch (e) {
+        pushMessage({ name: '🤖 Gemini', text: '⚠️ Не удалось получить ответ AI: ' + e.message, system: true });
     }
 }
 
@@ -520,6 +569,7 @@ async function initServerSync() {
         const d = await r.json();
         if (!d || !d.ok) throw new Error('bad health');
         SERVER_ONLINE = true;
+        AI_AVAILABLE = !!d.ai;
         updateServerStatus();
         await loadServerChannels();
         await mergeServerHistory();
@@ -891,6 +941,17 @@ async function sendChatMessage() {
     const msgInput = document.getElementById('msgInput');
     const msgText = msgInput.value.trim();
 
+    const aiPrefix = /^\/(ai|бот|gemini)\s+/i;
+    let isAi = false;
+    let aiPrompt = msgText;
+    if (aiMode) {
+        isAi = true;
+        aiPrompt = msgText.replace(aiPrefix, '').trim();
+    } else if (aiPrefix.test(msgText)) {
+        isAi = true;
+        aiPrompt = msgText.replace(aiPrefix, '').trim();
+    }
+
     if (!msgText && queuedFiles.length === 0) return;
 
     if (activeSessionUser !== ADMIN_SECRET_KEY && (isBanned(activeSessionUser) || isBanned(userIP))) {
@@ -921,6 +982,10 @@ async function sendChatMessage() {
     pushMessage({ text: msgText, files: fileMetas });
     msgInput.value = "";
     devLog('Отправлено сообщение' + (msgText ? ' (текст)' : '') + (fileMetas.length ? ', файлов: ' + fileMetas.length : ''));
+
+    if (isAi) {
+        askGemini(aiPrompt, (localChatHistory[localChatHistory.length - 1] || {}).id);
+    }
 }
 
 // =========================================================================
