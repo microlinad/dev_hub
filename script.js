@@ -1,24 +1,381 @@
-const MASTER_PASSWORD = "hub2026"; 
-const ADMIN_SECRET_KEY = "8859-B2W-4K9"; // 🔑 Ваш секретный ключ админа
+// =========================================================================
+// КОНСТАНТЫ И НАСТРОЙКИ DEV_HUB (TEST_HUB)
+// =========================================================================
+const MASTER_PASSWORD = "hub2026";
+const ADMIN_SECRET_KEY = "8859-B2W-4K9";
+// Токен GitHub НЕ храним в коде (иначе GitHub блокирует коммит).
+// При необходимости задайте его в браузере: localStorage.setItem('gh_token', '<токен>')
+const GITHUB_TOKEN = (typeof localStorage !== 'undefined' && localStorage.getItem('gh_token')) || "";
 
+// Главный репозиторий, где будет лежать база (впиши свой)
+const MAIN_HUB_REPO = "ИМЯ_АВТОРА/ИМЯ_РЕПОЗИТОРИЯ";
+
+// Работа с репозиториями
+let CURRENT_PROJECT_REPO = "";
+let allProjectReposList = ["Roma/dev-hub", "Vova/test-project"];
+
+// Состояние сессии и чата
 let localChatHistory = [];
+let queuedFiles = [];
 let userIP = "127.0.0.1";
 let activeSessionUser = "";
 
-// Инициализация базы стоп-слов в браузере (если пустая — ставим базовые)
+const BANS_KEY = 'hub_banned_users';
+const CHAT_KEY = 'hub_chat_history';
+
+// Лог для панели разработчика
+let devLogs = [];
+
+// =========================================================================
+// ИНИЦИАЛИЗАЦИЯ ЛОКАЛЬНОЙ БАЗЫ
+// =========================================================================
+if (!localStorage.getItem('local_users_db')) {
+    localStorage.setItem('local_users_db', JSON.stringify({ "Создатель": MASTER_PASSWORD }));
+}
 if (!localStorage.getItem('hub_spam_keywords')) {
-    const defaultWords = ["спам", "spam", "реклама", "купи", "взлом"];
-    localStorage.setItem('hub_spam_keywords', JSON.stringify(defaultWords));
+    localStorage.setItem('hub_spam_keywords', JSON.stringify(["спам", "spam", "реклама", "купи", "взлом"]));
 }
 
-// Получение внешнего IP адреса и проверка банов
-fetch('https://ipify.org')
-    .then(res => res.json())
-    .then(data => { userIP = data.ip; checkBanStatus(); })
-    .catch(() => { checkBanStatus(); });
+// =========================================================================
+// УТИЛИТЫ
+// =========================================================================
+function nowTime() {
+    return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
 
+function currentDisplayName() {
+    return activeSessionUser === ADMIN_SECRET_KEY ? "Создатель" : (activeSessionUser || "Гость");
+}
+
+function generateMessageId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function formatSize(bytes) {
+    if (!bytes) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    let i = 0, n = bytes;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return (i === 0 ? n : n.toFixed(1)) + ' ' + units[i];
+}
+
+function fileToDataURL(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+    });
+}
+
+function devLog(msg, level) {
+    const time = new Date().toLocaleTimeString();
+    devLogs.push({ time, msg, level: level || 'info' });
+    if (devLogs.length > 300) devLogs.shift();
+    const box = document.getElementById('devLog');
+    if (box && box.offsetParent !== null) renderDevLogs();
+    console.log('[dev_hub]', msg);
+}
+
+// =========================================================================
+// ИНДЕКСИРОВАННАЯ БАЗА ДЛЯ ФАЙЛОВ (Обновление №2)
+// =========================================================================
+let dbPromise = null;
+
+function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open('dev_hub_db', 1);
+        req.onupgradeneeded = e => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+        };
+        req.onsuccess = e => resolve(e.target.result);
+        req.onerror = () => reject(req.error);
+    });
+    return dbPromise;
+}
+
+function idbPut(key, val) {
+    return openDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readwrite');
+        tx.objectStore('files').put(val, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    }));
+}
+
+function idbGet(key) {
+    return openDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readonly');
+        const req = tx.objectStore('files').get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    }));
+}
+
+function idbDel(key) {
+    return openDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readwrite');
+        tx.objectStore('files').delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    }));
+}
+
+function idbClear() {
+    return openDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('files', 'readwrite');
+        tx.objectStore('files').clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    }));
+}
+
+async function saveFile(id, file) {
+    const buffer = await file.arrayBuffer();
+    try {
+        await idbPut(id, { name: file.name, mime: file.type, size: file.size, buffer });
+        return;
+    } catch (e) {
+        // Резервный вариант — localStorage (только небольшие файлы)
+    }
+    const dataUrl = await fileToDataURL(file);
+    try {
+        localStorage.setItem('hub_file_' + id, dataUrl);
+    } catch (err) {
+        throw new Error('Файл слишком большой для локального хранилища');
+    }
+}
+
+async function getFileBlob(meta) {
+    try {
+        const rec = await idbGet(meta.id);
+        if (rec && rec.buffer) return new Blob([rec.buffer], { type: rec.mime || meta.mime || '' });
+    } catch (e) { /* ignore */ }
+    const dataUrl = localStorage.getItem('hub_file_' + meta.id);
+    if (dataUrl) {
+        const resp = await fetch(dataUrl);
+        return resp.blob();
+    }
+    return null;
+}
+
+async function downloadFile(id, name, mime) {
+    const blob = await getFileBlob({ id, name, mime });
+    if (!blob) return alert('Файл недоступен (возможно, хранилище было очищено).');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name || 'file';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    devLog('Скачивание файла: ' + name);
+}
+
+// =========================================================================
+// СОХРАНЕНИЕ / ВОССТАНОВЛЕНИЕ ЧАТА
+// =========================================================================
+function saveChat() {
+    try {
+        localStorage.setItem(CHAT_KEY, JSON.stringify(localChatHistory));
+    } catch (e) {
+        devLog('Не удалось сохранить чат: ' + e.message, 'warn');
+    }
+}
+
+function loadChat() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(CHAT_KEY) || "[]");
+        if (Array.isArray(raw)) {
+            localChatHistory = raw.filter(m => m && typeof m === 'object' && m.id);
+        }
+    } catch (e) {
+        localChatHistory = [];
+    }
+}
+
+// =========================================================================
+// ХЕЛПЕРЫ ДЛЯ БАНОВ
+// =========================================================================
+function loadBans() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(BANS_KEY) || "[]");
+        return raw.map(b => (typeof b === 'string') ? { name: b, until: 0 } : b);
+    } catch (e) {
+        return [];
+    }
+}
+
+function saveBans(bans) {
+    localStorage.setItem(BANS_KEY, JSON.stringify(bans));
+}
+
+function isBanned(name) {
+    if (!name || name === ADMIN_SECRET_KEY || name === "Создатель") return false;
+    const now = Date.now();
+    return loadBans().some(b => b.name === name && (b.until === 0 || b.until > now));
+}
+
+function addBan(name, until) {
+    const bans = loadBans();
+    const existing = bans.find(b => b.name === name);
+    if (existing) existing.until = until;
+    else bans.push({ name, until });
+    saveBans(bans);
+}
+
+function removeBan(name) {
+    saveBans(loadBans().filter(b => b.name !== name));
+}
+
+function formatDuration(ms) {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const d = Math.floor(total / 86400);
+    const h = Math.floor((total % 86400) / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const parts = [];
+    if (d) parts.push(d + "д");
+    if (h) parts.push(h + "ч");
+    if (m) parts.push(m + "м");
+    return parts.join(" ") || (total + "с");
+}
+
+// =========================================================================
+// БОКОВОЕ МЕНЮ И РАЗДЕЛЫ
+// =========================================================================
+function toggleRutubeMenu() {
+    document.getElementById('rutubeMenu').classList.toggle('open');
+}
+
+function openSection(name) {
+    const viewer = document.getElementById('fileViewer');
+    if (!viewer) return;
+    if (name === 'news') {
+        viewer.innerHTML = "<b>📢 Новости проекта</b><br><br>Обновление №2: файлы и репозитории в чате.<br>Обновление №3: инструменты разработчика.<br>Обновление №4: вход по лицу (локально).";
+    } else if (name === 'repos') {
+        renderRepositoriesMenu();
+    } else if (name === 'users') {
+        viewer.innerHTML = "<b>👥 Пользователи</b><br><br>Раздел управления пользователями откроется позже.";
+    } else if (name === 'settings') {
+        openAccountSettings();
+    }
+}
+
+// =========================================================================
+// ПОЛЬЗОВАТЕЛЬСКОЕ СОГЛАШЕНИЕ
+// =========================================================================
+function openTerms() {
+    const modal = document.getElementById('termsModal');
+    if (modal) modal.classList.add('open');
+}
+
+function closeTerms() {
+    const modal = document.getElementById('termsModal');
+    if (modal) modal.classList.remove('open');
+}
+
+function acceptTerms() {
+    localStorage.setItem('hub_terms_accepted', String(Date.now()));
+    ['masterTermsCheck', 'regTermsCheck'].forEach(id => {
+        const c = document.getElementById(id);
+        if (c) c.checked = true;
+    });
+    closeTerms();
+    devLog('Пользователь принял соглашение');
+}
+
+// =========================================================================
+// НАСТРОЙКИ АККАУНТА
+// =========================================================================
+function openAccountSettings() {
+    if (!activeSessionUser) return alert('Сначала войдите в аккаунт.');
+    const modal = document.getElementById('accountModal');
+    const label = document.getElementById('accountUserLabel');
+    const out = document.getElementById('accOutput');
+    if (out) out.innerText = '';
+
+    const isAdmin = activeSessionUser === ADMIN_SECRET_KEY;
+    if (label) label.innerText = '👤 Аккаунт: ' + (isAdmin ? 'Создатель (админ)' : activeSessionUser);
+
+    // Для админа смена пароля недоступна (вход по ключу)
+    const passBlock = document.getElementById('accPassBlock');
+    if (passBlock) passBlock.style.display = isAdmin ? 'none' : 'block';
+
+    // Статус данных лица
+    const faceInfo = document.getElementById('accFaceInfo');
+    if (faceInfo) {
+        const has = localStorage.getItem('face_desc_' + activeSessionUser);
+        faceInfo.innerText = has
+            ? '😊 Данные лица сохранены локально в этом браузере.'
+            : '😐 Данные лица для этого аккаунта не сохранены.';
+    }
+
+    if (modal) modal.classList.add('open');
+    devLog('Открыты настройки аккаунта');
+}
+
+function closeAccountSettings() {
+    const modal = document.getElementById('accountModal');
+    if (modal) modal.classList.remove('open');
+}
+
+function changeAccountPassword() {
+    if (activeSessionUser === ADMIN_SECRET_KEY) return alert('Администратор входит по секретному ключу.');
+    const oldPass = document.getElementById('accOldPass').value;
+    const newPass = document.getElementById('accNewPass').value.trim();
+    const out = document.getElementById('accOutput');
+    const saved = localStorage.getItem('usr_' + activeSessionUser);
+
+    if (!saved) return alert('Смена пароля доступна только для локальных аккаунтов.');
+    if (oldPass !== saved) return alert('❌ Текущий пароль неверный!');
+    if (!newPass) return alert('⚠️ Введите новый пароль!');
+
+    localStorage.setItem('usr_' + activeSessionUser, newPass);
+    document.getElementById('accOldPass').value = '';
+    document.getElementById('accNewPass').value = '';
+    if (out) out.innerText = '✅ Пароль успешно изменён.';
+    devLog('Пароль изменён: ' + activeSessionUser);
+}
+
+async function deleteFaceData() {
+    if (!activeSessionUser) return;
+    if (!confirm('Удалить данные лица для этого аккаунта из этого браузера?')) return;
+    localStorage.removeItem('face_desc_' + activeSessionUser);
+    const faceInfo = document.getElementById('accFaceInfo');
+    if (faceInfo) faceInfo.innerText = '🗑 Данные лица удалены.';
+    devLog('Удалены данные лица: ' + activeSessionUser);
+}
+
+function reRecordFace() {
+    if (!activeSessionUser) return;
+    closeAccountSettings();
+    window.faceTargetUser = (activeSessionUser === ADMIN_SECRET_KEY) ? '' : activeSessionUser;
+    if (typeof openFaceModal === 'function') openFaceModal();
+}
+
+function logoutUser() {
+    localStorage.removeItem('remembered_chat_user');
+    activeSessionUser = '';
+    closeAccountSettings();
+    const main = document.getElementById('mainHub');
+    if (main) main.style.display = 'none';
+    const ban = document.getElementById('banScreen');
+    if (ban) ban.style.display = 'none';
+    const master = document.getElementById('masterAuthScreen');
+    if (master) master.style.display = 'flex';
+    devLog('Выход из аккаунта');
+}
+
+// =========================================================================
+// АВТОРИЗАЦИЯ
+// =========================================================================
 function verifyMasterPassword() {
     const input = document.getElementById('masterPassInput').value;
+    const terms = document.getElementById('masterTermsCheck');
+    if (terms && !terms.checked) return alert('⚠️ Примите пользовательское соглашение, чтобы продолжить.');
     if (input === MASTER_PASSWORD) {
         document.getElementById('masterAuthScreen').style.display = 'none';
         document.getElementById('userAuthScreen').style.display = 'flex';
@@ -35,11 +392,14 @@ function toggleAuthForms(showRegister) {
 function registerUser() {
     const user = document.getElementById('regUsername').value.trim();
     const pass = document.getElementById('regPassword').value.trim();
-    if (!user || !pass) return alert('Заполните все поля!');
-    if (user === ADMIN_SECRET_KEY) return alert('Этот ключ нельзя зарегистрировать как обычное имя!');
-    if (localStorage.getItem(`usr_${user}`)) return alert('Имя уже занято!');
-    
-    localStorage.setItem(`usr_${user}`, pass);
+    const terms = document.getElementById('regTermsCheck');
+    if (!user || !pass) return alert('⚠️ Заполните все поля!');
+    if (terms && !terms.checked) return alert('⚠️ Примите пользовательское соглашение!');
+    if (user === ADMIN_SECRET_KEY || user === "Создатель") return alert('❌ Этот ник зарезервирован!');
+    if (localStorage.getItem('usr_' + user)) return alert('❌ Имя уже занято!');
+
+    localStorage.setItem('usr_' + user, pass);
+    devLog('Зарегистрирован аккаунт: ' + user);
     alert('✅ Аккаунт создан! Войдите.');
     toggleAuthForms(false);
 }
@@ -47,14 +407,13 @@ function registerUser() {
 function loginUser() {
     const user = document.getElementById('loginUsername').value.trim();
     const pass = document.getElementById('loginPassword').value.trim();
-    const savedPass = localStorage.getItem(`usr_${user}`);
+    const savedPass = localStorage.getItem('usr_' + user);
 
-    // Проверка входа: Либо секретный ключ создателя, либо обычный профиль друга
     if (user === ADMIN_SECRET_KEY || (savedPass && savedPass === pass)) {
         activeSessionUser = user;
         localStorage.setItem('remembered_chat_user', user);
-        
         activateInterface(user);
+        devLog('Вход по паролю: ' + user);
     } else {
         alert('❌ Неверный логин или пароль!');
     }
@@ -68,142 +427,666 @@ function autoLoginIfRemembered() {
     }
 }
 
-// Функция включения интерфейса и проверки роли админа
 function activateInterface(user) {
+    if (isBanned(user) || isBanned(userIP)) {
+        document.getElementById('banScreen').style.display = 'flex';
+        return;
+    }
+
     document.getElementById('masterAuthScreen').style.display = 'none';
     document.getElementById('userAuthScreen').style.display = 'none';
     document.getElementById('mainHub').style.display = 'flex';
-    
-    if (user === ADMIN_SECRET_KEY) {
-        document.getElementById('currentUserLabel').innerText = "Создатель";
-        // 🔑 ОТКРЫВАЕМ СЕКРЕТНУЮ ПАНЕЛЬ ДЛЯ АДМИНА
-        document.getElementById('creatorPanel').style.display = 'flex';
-    } else {
-        document.getElementById('currentUserLabel').innerText = user;
-        document.getElementById('creatorPanel').style.display = 'none';
+
+    const isAdmin = (user === ADMIN_SECRET_KEY);
+    document.getElementById('currentUserLabel').innerText = isAdmin ? "Создатель" : user;
+    document.getElementById('creatorPanel').style.display = isAdmin ? 'flex' : 'none';
+    document.getElementById('chatBox').classList.toggle('admin-mode-active', isAdmin);
+
+    if (isAdmin) updateBanUserSelect();
+    if (!CURRENT_PROJECT_REPO) CURRENT_PROJECT_REPO = allProjectReposList[0] || "";
+
+    checkBanStatus();
+    updateChatUI();
+    renderQueuedFiles();
+}
+
+function checkBanStatus() {
+    const banScreen = document.getElementById('banScreen');
+    if (!banScreen) return;
+    if (activeSessionUser === ADMIN_SECRET_KEY) {
+        banScreen.style.display = 'none';
+        return;
     }
+    banScreen.style.display = (isBanned(activeSessionUser) || isBanned(userIP)) ? 'flex' : 'none';
 }
 
-// --- СЕКРЕТНЫЕ ФУНКЦИИ УПРАВЛЕНИЯ ДЛЯ СОЗДАТЕЛЯ ---
+// Точка входа для входа по лицу (вызывается из face.js)
+window.faceLoginSuccess = function (user) {
+    activeSessionUser = user;
+    localStorage.setItem('remembered_chat_user', user);
+    activateInterface(user);
+    devLog('Вход по лицу: ' + user);
+};
 
-// 1. Добавить новое стоп-слово спама
-function addNewSpamWord() {
-    const inputBlock = document.getElementById('newSpamWordInput');
-    const newWord = inputBlock.value.trim().toLowerCase();
-    
-    if (!newWord) return alert('Введите слово!');
-    
-    let currentWords = JSON.parse(localStorage.getItem('hub_spam_keywords'));
-    if (currentWords.includes(newWord)) return alert('Это слово уже есть в фильтре!');
-    
-    currentWords.push(newWord);
-    localStorage.setItem('hub_spam_keywords', JSON.stringify(currentWords));
-    
-    document.getElementById('adminOutput').innerText = `✅ Слово "${newWord}" успешно добавлено в фильтр безопасности хаба!`;
-    inputBlock.value = "";
+// =========================================================================
+// ОПРЕДЕЛЕНИЕ IP
+// =========================================================================
+function loadUserIPAndCheckBan() {
+    fetch('https://api.ipify.org?format=json')
+        .then(res => { if (!res.ok) throw new Error(); return res.json(); })
+        .then(data => { userIP = data.ip; checkBanStatus(); })
+        .catch(() => { userIP = "127.0.0.1"; checkBanStatus(); });
 }
 
-// 2. Показать список всех активных стоп-слов
-function showSpamWords() {
-    const currentWords = JSON.parse(localStorage.getItem('hub_spam_keywords'));
-    const output = document.getElementById('adminOutput');
-    
-    output.innerText = "🔍 Текущие запрещённые слова в базе сайта:\n";
-    currentWords.forEach((word, index) => {
-        output.innerText += `${index + 1}. ${word}\n`;
+// =========================================================================
+// УПРАВЛЕНИЕ РЕПОЗИТОРИЯМИ
+// =========================================================================
+function renderRepositoriesMenu() {
+    const viewer = document.getElementById('fileViewer');
+    if (!viewer) return;
+    viewer.innerHTML = "<b>📁 Список всех репозиториев проекта:</b><br><br>";
+
+    allProjectReposList.forEach(repo => {
+        const activeMark = (repo === CURRENT_PROJECT_REPO) ? "🟢 (Активен) " : "⚫ ";
+        viewer.innerHTML += `${activeMark}<a href="#" onclick="selectActiveRepo('${repo}')">${repo}</a><br>`;
+    });
+
+    viewer.innerHTML += `<br><input type="text" id="newRepoInput" placeholder="Добавить репозиторий (Автор/Имя)..." style="margin-bottom:5px;">`;
+    viewer.innerHTML += `<button onclick="addNewRepositoryToProject()" style="padding:5px; font-size:0.8rem;">➕ Создать/Добавить</button>`;
+}
+
+function selectActiveRepo(repoName) {
+    CURRENT_PROJECT_REPO = repoName;
+    alert(`Вы переключились на работу с репозиторием: ${repoName}`);
+    renderRepositoriesMenu();
+}
+
+function addNewRepositoryToProject() {
+    const input = document.getElementById('newRepoInput');
+    const val = input.value.trim();
+    if (!val) return alert("Введите путь репозитория!");
+    if (allProjectReposList.includes(val)) return alert("Уже есть в списке!");
+
+    allProjectReposList.push(val);
+    CURRENT_PROJECT_REPO = val;
+    alert(`✅ Добавлен новый репозиторий: ${val}`);
+    renderRepositoriesMenu();
+}
+
+// =========================================================================
+// ЧАТ: МОДЕЛЬ СООБЩЕНИЙ
+// =========================================================================
+function pushMessage(opts) {
+    const msg = {
+        id: opts.id || generateMessageId(),
+        time: nowTime(),
+        name: opts.name !== undefined ? opts.name : currentDisplayName(),
+        text: opts.text || '',
+        files: opts.files || [],
+        code: opts.code || '',
+        lang: opts.lang || '',
+        system: !!opts.system
+    };
+    localChatHistory.push(msg);
+    saveChat();
+    updateChatUI();
+    return msg;
+}
+
+function checkSpamBlock(msgText) {
+    if (activeSessionUser === ADMIN_SECRET_KEY) return false;
+    const spamWords = JSON.parse(localStorage.getItem('hub_spam_keywords') || "[]");
+    const hasSpam = spamWords.some(w => w && msgText.toLowerCase().includes(w));
+    if (!hasSpam) return false;
+
+    const warnKey = 'warn_' + activeSessionUser;
+    if (!localStorage.getItem(warnKey)) {
+        localStorage.setItem(warnKey, "true");
+        alert(`⚠️ ВНИМАНИЕ, ${activeSessionUser}!\nВы использовали запрещённое слово (спам-фильтр).\nПри повторном нарушении вы будете автоматически заблокированы!`);
+        return true;
+    }
+    addBan(activeSessionUser, 0);
+    addBan(userIP, 0);
+    document.getElementById('banScreen').style.display = 'flex';
+    devLog('Автобан за повторный спам: ' + activeSessionUser, 'warn');
+    return true;
+}
+
+async function sendChatMessage() {
+    const msgInput = document.getElementById('msgInput');
+    const msgText = msgInput.value.trim();
+
+    if (!msgText && queuedFiles.length === 0) return;
+
+    if (activeSessionUser !== ADMIN_SECRET_KEY && (isBanned(activeSessionUser) || isBanned(userIP))) {
+        document.getElementById('banScreen').style.display = 'flex';
+        return;
+    }
+
+    if (msgText && checkSpamBlock(msgText)) {
+        msgInput.value = "";
+        return;
+    }
+
+    // Сохраняем прикреплённые файлы
+    const files = queuedFiles.slice();
+    const fileMetas = [];
+    for (const f of files) {
+        const id = generateMessageId();
+        try {
+            await saveFile(id, f);
+            fileMetas.push({ id, name: f.name, size: f.size, mime: f.type });
+        } catch (e) {
+            alert('Не удалось сохранить файл "' + f.name + '": ' + e.message);
+        }
+    }
+    queuedFiles = [];
+    renderQueuedFiles();
+
+    pushMessage({ text: msgText, files: fileMetas });
+    msgInput.value = "";
+    devLog('Отправлено сообщение' + (msgText ? ' (текст)' : '') + (fileMetas.length ? ', файлов: ' + fileMetas.length : ''));
+}
+
+// =========================================================================
+// ЧАТ: ПРИКРЕПЛЕНИЕ ФАЙЛОВ (Обновление №2)
+// =========================================================================
+function onFilesPicked(event) {
+    const files = Array.from(event.target.files || []);
+    files.forEach(f => queuedFiles.push(f));
+    event.target.value = '';
+    renderQueuedFiles();
+    if (files.length) devLog('В очередь добавлено файлов: ' + files.length);
+}
+
+function renderQueuedFiles() {
+    const box = document.getElementById('queuedFiles');
+    if (!box) return;
+    box.innerHTML = '';
+    queuedFiles.forEach((f, i) => {
+        const chip = document.createElement('div');
+        chip.className = 'file-chip';
+        const nm = document.createElement('span');
+        nm.innerText = f.name + ' (' + formatSize(f.size) + ')';
+        const x = document.createElement('button');
+        x.className = 'file-chip-x';
+        x.innerText = '✕';
+        x.onclick = () => { queuedFiles.splice(i, 1); renderQueuedFiles(); };
+        chip.appendChild(nm);
+        chip.appendChild(x);
+        box.appendChild(chip);
     });
 }
 
-// 3. Полный сброс логов
-function clearAllLogsAndData() {
-    if (confirm('Вы уверены, что хотите полностью сбросить локальную базу и очистить историю?')) {
-        localStorage.removeItem('remembered_chat_user');
-        localChatHistory = [];
-        updateChatUI();
-        location.reload();
-    }
+// =========================================================================
+// КАРТОЧКИ РЕПОЗИТОРИЕВ GITHUB / GITLAB
+// =========================================================================
+const repoMetaCache = {};
+
+function extractRepoUrls(text) {
+    const re = /https?:\/\/(?:www\.)?(github|gitlab)\.com\/[^\s)]+/gi;
+    const found = text.match(re) || [];
+    return [...new Set(found)];
 }
 
-// --- КОНЕЦ БЛОКА УПРАВЛЕНИЯ ---
+function fetchRepoMeta(url) {
+    if (repoMetaCache[url]) return Promise.resolve(repoMetaCache[url]);
+    const m = url.match(/https?:\/\/(?:www\.)?(github|gitlab)\.com\/([^\/\s]+)\/([^\/\s?#]+)/i);
+    if (!m) return Promise.resolve(null);
+    const host = m[1].toLowerCase();
+    const owner = m[2];
+    const name = m[3].replace(/\.git$/, '');
 
-function loadRepoFiles() {
-    const repo = document.getElementById('repoInput').value.trim();
-    const viewer = document.getElementById('fileViewer');
-    if (!repo) return alert('Укажите репозиторий: Автор/Имя');
-    viewer.innerText = "Чтение репозитория GitHub...";
-    
-    fetch(`https://github.com{repo}/contents`)
-        .then(res => { if (!res.ok) throw new Error(); return res.json(); })
-        .then(files => {
-            viewer.innerText = "";
-            files.forEach(file => { viewer.innerText += `📄 ${file.name} (${file.size} B)\n URL: ${file.html_url}\n---\n`; });
+    let p;
+    if (host === 'github') {
+        p = fetch(`https://api.github.com/repos/${owner}/${name}`)
+            .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+            .then(d => ({ title: d.full_name, desc: d.description, lang: d.language, stars: d.stargazers_count }));
+    } else {
+        p = fetch(`https://gitlab.com/api/v4/projects/${encodeURIComponent(owner + '/' + name)}`)
+            .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+            .then(d => ({ title: d.path_with_namespace, desc: d.description, lang: d.default_branch, stars: d.star_count }));
+    }
+    return p.then(meta => { repoMetaCache[url] = meta; return meta; });
+}
+
+function buildRepoCard(url) {
+    const card = document.createElement('div');
+    card.className = 'repo-card';
+    card.innerHTML = `<div class="repo-card-loading">🔗 ${url}</div>`;
+
+    fetchRepoMeta(url)
+        .then(meta => {
+            if (!meta) throw new Error();
+            card.innerHTML = '';
+            const title = document.createElement('a');
+            title.className = 'repo-card-title';
+            title.href = url;
+            title.target = '_blank';
+            title.innerText = meta.title || url;
+
+            const desc = document.createElement('div');
+            desc.className = 'repo-card-desc';
+            desc.innerText = meta.desc || 'Без описания';
+
+            const info = document.createElement('div');
+            info.className = 'repo-card-info';
+            info.innerText = (meta.lang ? '💻 ' + meta.lang + '   ' : '') + (meta.stars != null ? '⭐ ' + meta.stars : '');
+
+            card.appendChild(title);
+            card.appendChild(desc);
+            card.appendChild(info);
         })
-        .catch(() => { viewer.innerText = `❌ Ошибка доступа к репозиторию.`; });
+        .catch(() => {
+            card.innerHTML = '';
+            const a = document.createElement('a');
+            a.className = 'repo-card-title';
+            a.href = url;
+            a.target = '_blank';
+            a.innerText = '🔗 ' + url;
+            card.appendChild(a);
+        });
+
+    return card;
 }
 
-function sendChatMessage() {
-    // Иммунитет создателя: пропускаем проверку на бан
-    if (activeSessionUser !== ADMIN_SECRET_KEY) {
-        if (localStorage.getItem('chat_banned_until') && new Date() < new Date(localStorage.getItem('chat_banned_until'))) {
-            document.getElementById('banScreen').style.display = 'flex';
-            return;
+// =========================================================================
+// КОД: БЛОК С ПОДСВЕТКОЙ И КОПИРОВАНИЕМ (Обновление №3)
+// =========================================================================
+function buildCodeBlock(code, lang) {
+    const block = document.createElement('div');
+    block.className = 'code-block';
+
+    const head = document.createElement('div');
+    head.className = 'code-head';
+
+    const langLabel = document.createElement('span');
+    langLabel.className = 'code-lang';
+    langLabel.innerText = (lang || 'code');
+
+    const copy = document.createElement('button');
+    copy.className = 'code-copy';
+    copy.innerText = 'Скопировать';
+    copy.onclick = () => {
+        navigator.clipboard.writeText(code)
+            .then(() => { copy.innerText = 'Скопировано!'; setTimeout(() => copy.innerText = 'Скопировать', 1200); })
+            .catch(() => alert('Не удалось скопировать код'));
+    };
+
+    head.appendChild(langLabel);
+    head.appendChild(copy);
+
+    const pre = document.createElement('pre');
+    pre.className = 'code-pre';
+    const codeEl = document.createElement('code');
+    codeEl.className = 'language-' + (lang || 'none');
+    codeEl.textContent = code;
+    pre.appendChild(codeEl);
+
+    block.appendChild(head);
+    block.appendChild(pre);
+
+    if (window.Prism && Prism.highlightElement) {
+        try { Prism.highlightElement(codeEl); } catch (e) { /* ignore */ }
+    }
+    return block;
+}
+
+function openDevTab(name) {
+    document.querySelectorAll('.dev-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('.dev-view').forEach(v => v.classList.toggle('active', v.dataset.view === name));
+    if (name === 'console') renderDevLogs();
+    if (name === 'tools') updateStorageInfo();
+}
+
+function toggleDevPanel() {
+    const panel = document.getElementById('devPanel');
+    if (!panel) return;
+    panel.classList.toggle('open');
+    if (panel.classList.contains('open')) renderDevLogs();
+}
+
+function sendCodeFromComposer() {
+    const ta = document.getElementById('devCodeInput');
+    const lang = document.getElementById('devCodeLang').value;
+    const code = ta.value;
+    if (!code.trim()) return alert('Введите фрагмент кода!');
+    pushMessage({ code: code, lang: lang, text: '' });
+    devLog('Отправлен фрагмент кода (' + lang + ')');
+    ta.value = '';
+}
+
+function copyComposerCode() {
+    const code = document.getElementById('devCodeInput').value;
+    if (!code) return;
+    navigator.clipboard.writeText(code)
+        .then(() => devLog('Код из composer скопирован'))
+        .catch(() => alert('Не удалось скопировать'));
+}
+
+function renderDevLogs() {
+    const box = document.getElementById('devLog');
+    if (!box) return;
+    box.innerHTML = '';
+    devLogs.slice().reverse().forEach(l => {
+        const row = document.createElement('div');
+        row.className = 'dev-log-row ' + (l.level || 'info');
+        row.innerText = '[' + l.time + '] ' + l.msg;
+        box.appendChild(row);
+    });
+}
+
+function clearDevLogs() {
+    devLogs = [];
+    renderDevLogs();
+}
+
+function updateStorageInfo() {
+    const el = document.getElementById('devStorageInfo');
+    if (!el) return;
+    let total = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        const v = localStorage.getItem(k) || '';
+        total += k.length + v.length;
+    }
+    const fileCount = localChatHistory.reduce((a, m) => a + ((m.files || []).length), 0);
+    el.innerText =
+        'Записей в localStorage: ' + localStorage.length + '\n' +
+        'Примерный размер: ' + (total / 1024).toFixed(1) + ' KB\n' +
+        'Сообщений в чате: ' + localChatHistory.length + '\n' +
+        'Файлов в чате: ' + fileCount;
+}
+
+function exportChat() {
+    const data = JSON.stringify(localChatHistory, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'dev_hub_chat_export.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    devLog('Экспорт чата выполнен');
+}
+
+async function resetAllData() {
+    if (!confirm('Сбросить ВСЕ данные (аккаунты, чат, баны, лицо)? Это необратимо.')) return;
+    try { await idbClear(); } catch (e) { /* ignore */ }
+    localStorage.clear();
+    location.reload();
+}
+
+// =========================================================================
+// ОТРИСОВКА ЧАТА
+// =========================================================================
+function buildMessageRow(msg) {
+    const isAdmin = activeSessionUser === ADMIN_SECRET_KEY;
+    const isMod = isAdmin || activeSessionUser === "MOD-VOVA-2026";
+
+    const row = document.createElement('div');
+    row.className = 'chat-message-row';
+
+    const content = document.createElement('div');
+    content.className = 'chat-message-content';
+
+    if (msg.system) {
+        content.classList.add('system-msg');
+        content.innerText = msg.text || '';
+    } else {
+        const head = document.createElement('div');
+        head.className = 'msg-head';
+        const who = document.createElement('span');
+        who.className = 'msg-author';
+        who.innerText = '[' + msg.time + '] ' + msg.name;
+        head.appendChild(who);
+        content.appendChild(head);
+
+        if (msg.text) {
+            const t = document.createElement('div');
+            t.className = 'msg-text';
+            t.innerText = msg.text;
+            content.appendChild(t);
+
+            // Карточки репозиториев из ссылок
+            extractRepoUrls(msg.text).forEach(url => content.appendChild(buildRepoCard(url)));
+        }
+
+        if (msg.code) {
+            content.appendChild(buildCodeBlock(msg.code, msg.lang));
+        }
+
+        if (msg.files && msg.files.length) {
+            const fwrap = document.createElement('div');
+            fwrap.className = 'chat-files';
+            msg.files.forEach(f => {
+                const chip = document.createElement('div');
+                chip.className = 'chat-file';
+
+                const icon = document.createElement('span');
+                icon.className = 'chat-file-icon';
+                icon.innerText = '📎';
+
+                const nm = document.createElement('span');
+                nm.className = 'chat-file-name';
+                nm.innerText = f.name + ' (' + formatSize(f.size) + ')';
+
+                const btn = document.createElement('button');
+                btn.className = 'chat-file-dl';
+                btn.innerText = 'Скачать';
+                btn.onclick = () => downloadFile(f.id, f.name, f.mime);
+
+                chip.appendChild(icon);
+                chip.appendChild(nm);
+                chip.appendChild(btn);
+                fwrap.appendChild(chip);
+            });
+            content.appendChild(fwrap);
         }
     }
 
-    const msgInput = document.getElementById('msgInput');
-    const msgText = msgInput.value.trim();
-    if (!msgText) return;
+    const own = !msg.system && msg.name === currentDisplayName();
+    const removeThis = () => {
+        localChatHistory = localChatHistory.filter(m => m.id !== msg.id);
+        saveChat();
+        updateChatUI();
+    };
 
-    // Считываем актуальный список слов из памяти браузера
-    const currentSpamWords = JSON.parse(localStorage.getItem('hub_spam_keywords'));
-    let triggerSpam = currentSpamWords.some(word => msgText.toLowerCase().includes(word));
-    
-    // Проверка спама с обходом для админа
-    if (triggerSpam && activeSessionUser !== ADMIN_SECRET_KEY) {
-        let hasWarning = localStorage.getItem(`warn_${activeSessionUser}`);
-
-        if (!hasWarning) {
-            localStorage.setItem(`warn_${activeSessionUser}`, "true");
-            alert(`⚠️ ВНИМАНИЕ, ${activeSessionUser}!\nВы написали запрещённое слово, которое считывается как спам.\nВ следующий раз вы будете заблокированы!`);
-            msgInput.value = "";
-            return;
-        } else {
-            executeLocalBan();
-            msgInput.value = "";
-            return;
-        }
+    if (isMod) {
+        const holder = document.createElement('div');
+        holder.className = 'delete-btn-holder';
+        const del = document.createElement('button');
+        del.className = 'trash-icon';
+        del.innerText = '🗑';
+        del.onclick = removeThis;
+        holder.appendChild(del);
+        row.appendChild(holder);
+        row.appendChild(content);
+    } else if (own) {
+        row.appendChild(content);
+        const del = document.createElement('button');
+        del.className = 'trash-icon';
+        del.style.marginLeft = '8px';
+        del.innerText = '🗑';
+        del.onclick = removeThis;
+        row.appendChild(del);
+    } else {
+        row.appendChild(content);
     }
 
-    const time = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-    const displayName = (activeSessionUser === ADMIN_SECRET_KEY) ? "Создатель" : activeSessionUser;
-    
-    localChatHistory.push(`[${time}] ${displayName}: ${msgText}`);
-    updateChatUI();
-    msgInput.value = "";
+    return row;
 }
 
 function updateChatUI() {
     const chatBox = document.getElementById('chatBox');
-    chatBox.innerText = localChatHistory.join('\n');
+    if (!chatBox) return;
+    chatBox.innerHTML = "";
+
+    if (localChatHistory.length === 0) {
+        chatBox.innerText = "Чат пуст...";
+        return;
+    }
+
+    localChatHistory.forEach(msg => chatBox.appendChild(buildMessageRow(msg)));
     chatBox.scrollTop = chatBox.scrollHeight;
 }
 
-function executeLocalBan() {
-    localStorage.setItem('chat_banned_until', new Date(new Date().getTime() + 5*24*60*60*1000));
-    document.getElementById('banScreen').style.display = 'flex';
+function clearAllChatMessages() {
+    if (activeSessionUser !== ADMIN_SECRET_KEY) return alert("Доступ запрещен!");
+    if (!confirm("Полностью очистить весь чат разработчиков?")) return;
+
+    const ids = [];
+    localChatHistory.forEach(m => (m.files || []).forEach(f => ids.push(f.id)));
+
+    localChatHistory = [];
+    saveChat();
+    updateChatUI();
+
+    ids.forEach(id => {
+        idbDel(id).catch(() => {});
+        localStorage.removeItem('hub_file_' + id);
+    });
+
+    document.getElementById('adminOutput').innerText = "🗑 Чат полностью очищен от сообщений!";
+    devLog('Чат очищен администратором');
 }
 
-function checkBanStatus() {
-    if (activeSessionUser === ADMIN_SECRET_KEY) {
-        document.getElementById('banScreen').style.display = 'none';
-    } else if (localStorage.getItem('chat_banned_until')) {
-        if (new Date() < new Date(localStorage.getItem('chat_banned_until'))) {
-            document.getElementById('banScreen').style.display = 'flex';
-            return;
-        } else {
-            localStorage.removeItem('chat_banned_until');
-            localStorage.removeItem(`warn_${activeSessionUser}`);
-        }
+// =========================================================================
+// МОДЕРАЦИЯ: БАНЫ С УЧЁТОМ ВРЕМЕНИ
+// =========================================================================
+function updateBanUserSelect() {
+    const select = document.getElementById('banUserSelect');
+    if (!select) return;
+
+    const users = new Set(["Создатель"]);
+    for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('usr_')) users.add(key.slice(4));
     }
-    autoLoginIfRemembered();
+    loadBans().forEach(b => users.add(b.name));
+    users.delete(ADMIN_SECRET_KEY);
+
+    select.innerHTML = Array.from(users).map(u => `<option value="${u}">${u}</option>`).join('');
 }
+
+function banUserManualWithTime() {
+    const select = document.getElementById('banUserSelect');
+    const target = select ? select.value : "";
+    const days = parseInt(document.getElementById('banDays').value, 10) || 0;
+    const hours = parseInt(document.getElementById('banHours').value, 10) || 0;
+    const minutes = parseInt(document.getElementById('banMinutes').value, 10) || 0;
+
+    if (!target) return alert('Выберите нарушителя!');
+    if (target === ADMIN_SECRET_KEY || target === "Создатель") return alert('Нельзя забанить создателя!');
+
+    const totalMs = ((days * 24 + hours) * 60 + minutes) * 60000;
+    const until = totalMs > 0 ? Date.now() + totalMs : 0;
+    addBan(target, until);
+
+    document.getElementById('adminOutput').innerText =
+        `⛔ Заблокирован: "${target}" (${until === 0 ? 'навсегда' : 'на ' + formatDuration(totalMs)})`;
+    devLog('Бан: ' + target + ' (' + (until === 0 ? 'навсегда' : formatDuration(totalMs)) + ')', 'warn');
+
+    showBannedUsers();
+    updateBanUserSelect();
+}
+
+function unbanUserManual(target) {
+    const output = document.getElementById('adminOutput');
+    if (!target) return alert('Введите ник или IP в поле ввода!');
+
+    if (loadBans().some(b => b.name === target)) {
+        removeBan(target);
+        output.innerText = `✅ Разбанен: "${target}"`;
+        showBannedUsers();
+        updateBanUserSelect();
+        devLog('Разбан: ' + target);
+    } else {
+        alert('Этого пользователя нет в списке банов!');
+    }
+}
+
+function showBannedUsers() {
+    const output = document.getElementById('adminOutput');
+    const bans = loadBans();
+    output.innerText = "🔍 Активные баны проекта:\n";
+    if (bans.length === 0) {
+        output.innerText += "(список пуст)";
+        return;
+    }
+    const now = Date.now();
+    bans.forEach(b => {
+        let left;
+        if (b.until === 0) left = "навсегда";
+        else if (b.until > now) left = "осталось " + formatDuration(b.until - now);
+        else left = "истёк";
+        output.innerText += `• ${b.name} — ${left}\n`;
+    });
+}
+
+// =========================================================================
+// СПАМ-ФИЛЬТР
+// =========================================================================
+function addNewSpamWord() {
+    const inputBlock = document.getElementById('newSpamWordInput');
+    const newWord = inputBlock.value.trim().toLowerCase();
+    if (!newWord) return alert('Введите слово!');
+
+    let currentWords = JSON.parse(localStorage.getItem('hub_spam_keywords') || "[]");
+    if (currentWords.includes(newWord)) return alert('Уже есть в базе стоп-слов!');
+
+    currentWords.push(newWord);
+    localStorage.setItem('hub_spam_keywords', JSON.stringify(currentWords));
+    document.getElementById('adminOutput').innerText = `✅ Добавлено стоп-слово: "${newWord}"`;
+    inputBlock.value = "";
+    devLog('Добавлено стоп-слово: ' + newWord);
+}
+
+function showSpamWords() {
+    const currentWords = JSON.parse(localStorage.getItem('hub_spam_keywords') || "[]");
+    const output = document.getElementById('adminOutput');
+    output.innerText = "🔍 Стоп-слова фильтра:\n" +
+        (currentWords.length ? currentWords.map((w, i) => `${i + 1}. ${w}`).join('\n') : "(список пуст)");
+}
+
+// =========================================================================
+// GITHUB API: ЧТЕНИЕ РЕПОЗИТОРИЯ
+// =========================================================================
+function loadRepoFiles() {
+    const repo = document.getElementById('repoInput').value.trim();
+    const viewer = document.getElementById('fileViewer');
+    if (!repo) return alert('Укажите репозиторий: Автор/Имя');
+
+    viewer.innerText = "Чтение репозитория GitHub...";
+    devLog('Запрос репозитория: ' + repo);
+
+    const headers = { 'Accept': 'application/vnd.github+json' };
+    if (GITHUB_TOKEN) headers['Authorization'] = `Bearer ${GITHUB_TOKEN}`;
+
+    fetch(`https://api.github.com/repos/${repo}/contents`, { headers })
+        .then(res => { if (!res.ok) throw new Error(); return res.json(); })
+        .then(files => {
+            if (!Array.isArray(files)) throw new Error();
+            viewer.innerText = files.map(f => `📄 ${f.name} (${f.size} B)\n🔗 ${f.html_url}\n---`).join('\n');
+        })
+        .catch(() => {
+            viewer.innerText = "❌ Ошибка доступа к репозиторию. Проверьте путь и токен.";
+            devLog('Ошибка чтения репозитория ' + repo, 'error');
+        });
+}
+
+// =========================================================================
+// ИНИЦИАЛИЗАЦИЯ
+// =========================================================================
+function initPrism() {
+    if (window.Prism && Prism.plugins && Prism.plugins.autoloader) {
+        Prism.plugins.autoloader.languages_path = 'https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/';
+    }
+}
+
+initPrism();
+loadChat();
+loadUserIPAndCheckBan();
+autoLoginIfRemembered();
