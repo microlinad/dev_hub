@@ -712,3 +712,10 @@ button.danger:hover { background: #bd2130; }
 .friend-name {
     color: #e4e4e7;
 }
+
+/* Кнопка режима AI */
+.icon-btn.active {
+    background: #4be3c8;
+    color: #111;
+    border-color: #4be3c8;
+}
