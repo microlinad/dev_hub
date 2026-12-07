@@ -634,3 +634,81 @@ button.danger:hover { background: #bd2130; }
     flex: 1;
     min-width: 240px;
 }
+
+/* =====================================================================
+   ЧАТЫ, ГРУППЫ И ДРУЗЬЯ
+   ===================================================================== */
+.modal-card select {
+    width: 100%;
+    padding: 10px;
+    margin: 6px 0;
+    border: 1px solid #3a3a44;
+    border-radius: 6px;
+    background: #1c1c22;
+    color: #e4e4e7;
+    font-family: inherit;
+    font-size: 0.95rem;
+}
+.channels-list, .friends-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+    max-height: 240px;
+    overflow-y: auto;
+}
+.channel-row, .friend-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #3a3a44;
+    border-radius: 8px;
+    background: #1c1c22;
+}
+.channel-row.active {
+    border-color: #4be3c8;
+    background: rgba(75, 227, 200, 0.08);
+}
+.channel-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.channel-name {
+    color: #e4e4e7;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.channel-id, .friends-empty {
+    color: #a1a1aa;
+    font-size: 0.75rem;
+    font-family: 'Consolas', monospace;
+}
+.channel-open, .friend-remove {
+    flex: 0 0 auto;
+    width: auto;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    border-radius: 6px;
+    border: 1px solid #3a3a44;
+    background: #2a2a31;
+    color: #e4e4e7;
+    cursor: pointer;
+}
+.channel-open:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.friend-remove {
+    padding: 4px 10px;
+    color: #ff6b6b;
+    border-color: #5a2a2a;
+    background: #2a1a1a;
+}
+.friend-name {
+    color: #e4e4e7;
+}
