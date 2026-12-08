@@ -3,7 +3,7 @@ body {
     background-color: #18181c;
     color: #e1e1e6;
     margin: 0;
-    padding: 20px;
+    padding: 8px;
     height: 100vh;
     box-sizing: border-box;
 }
@@ -13,7 +13,7 @@ body {
     gap: 20px;
     max-width: 1800px;
     margin: 0 auto 0 90px !important;
-    height: calc(100vh - 40px);
+    height: calc(100vh - 16px);
     transition: margin-left 0.2s ease;
 }
 
@@ -24,7 +24,7 @@ body {
 .github-panel, .chat-panel {
     flex: 1;
     background-color: #202024;
-    padding: 25px;
+    padding: 14px;
     border-radius: 12px;
     border: 1px solid #2c2c35;
     display: flex;
@@ -178,7 +178,7 @@ button:active {
     position: fixed;
     top: 0;
     left: 0;
-    display: flex;
+    display: none;
     flex-direction: column;
     padding: 15px 5px;
     box-sizing: border-box;
@@ -629,10 +629,14 @@ button.danger:hover { background: #bd2130; }
 .chat-panel {
     flex: 3.4;
     min-width: 0;
+    height: 100%;
 }
 .github-panel {
     flex: 1;
     min-width: 200px;
+}
+.chat-panel .output-box {
+    min-height: 0;
 }
 
 /* =====================================================================
