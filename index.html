@@ -212,10 +212,6 @@
             <span class="rutube-icon">🧑‍💻</span>
             <span class="rutube-text">Инструменты</span>
         </div>
-        <div class="rutube-item" onclick="openChannelsModal()">
-            <span class="rutube-icon">💬</span>
-            <span class="rutube-text">Чаты и друзья</span>
-        </div>
         <div class="rutube-item" onclick="openSection('settings')">
             <span class="rutube-icon">⚙️</span>
             <span class="rutube-text">Настройки</span>
@@ -458,47 +454,6 @@
             </div>
 
             <div id="accOutput" class="settings-output"></div>
-        </div>
-    </div>
-
-    <!-- 💬 ЧАТЫ, ГРУППЫ И ДРУЗЬЯ -->
-    <div class="modal-overlay" id="channelsModal">
-        <div class="modal-card">
-            <h2>💬 Чаты и друзья</h2>
-            <div class="settings-user">Вы вошли как: <b id="myUserId">гость</b></div>
-            <div class="settings-user">Сервер: <b id="serverStatus">проверка…</b></div>
-
-            <div class="settings-field">
-                <label>Мои чаты и группы</label>
-                <div id="channelsList" class="channels-list"></div>
-            </div>
-
-            <div class="settings-field">
-                <label>Создать чат или группу</label>
-                <input type="text" id="newChannelName" placeholder="Название">
-                <select id="newChannelType">
-                    <option value="group">👥 Группа</option>
-                    <option value="chat">💬 Личный чат</option>
-                </select>
-                <button onclick="createChannel()">➕ Создать</button>
-            </div>
-
-            <div class="settings-field">
-                <label>Присоединиться по ID</label>
-                <input type="text" id="joinChannelId" placeholder="Например: grp-a1b2c3">
-                <button onclick="joinChannelById()">🔑 Войти по ID</button>
-            </div>
-
-            <div class="settings-field">
-                <label>Друзья</label>
-                <div id="friendsList" class="friends-list"></div>
-                <input type="text" id="newFriendName" placeholder="Ник друга">
-                <button onclick="addFriend()">➕ Добавить друга</button>
-            </div>
-
-            <div class="settings-actions">
-                <button onclick="closeChannelsModal()">Закрыть</button>
-            </div>
         </div>
     </div>
 
