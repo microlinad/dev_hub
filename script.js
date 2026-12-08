@@ -27,6 +27,7 @@ const BANS_KEY = 'hub_banned_users';
 const CHAT_KEY = 'hub_chat_history';
 const CHANNELS_KEY = 'hub_channels';
 const FRIENDS_KEY = 'hub_friends';
+const MAX_FILE_SIZE = 3 * 1024 * 1024 * 1024; // 3 ГБ
 
 // Лог для панели разработчика
 let devLogs = [];
@@ -169,8 +170,14 @@ async function getFileBlob(meta) {
     return null;
 }
 
-async function downloadFile(id, name, mime, dataUrl) {
-    const blob = await getFileBlob({ id, name, mime, data: dataUrl });
+async function downloadFile(id, name, mime, dataUrl, serverId) {
+    let blob = await getFileBlob({ id, name, mime, data: dataUrl });
+    if (!blob && serverId) {
+        try {
+            const r = await fetch('/api/file/' + encodeURIComponent(serverId));
+            if (r.ok) blob = await r.blob();
+        } catch (e) { /* ignore */ }
+    }
     if (!blob) return alert('Файл недоступен (возможно, хранилище было очищено).');
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -181,6 +188,15 @@ async function downloadFile(id, name, mime, dataUrl) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
     devLog('Скачивание файла: ' + name);
+}
+
+async function uploadFileToServer(file, id) {
+    const qs = '?id=' + encodeURIComponent(id) +
+        '&name=' + encodeURIComponent(file.name || 'file') +
+        '&mime=' + encodeURIComponent(file.type || 'application/octet-stream');
+    const r = await fetch('/api/upload' + qs, { method: 'POST', body: file });
+    if (!r.ok) throw new Error('upload status ' + r.status);
+    return await r.json();
 }
 
 // =========================================================================
@@ -952,21 +968,33 @@ async function sendChatMessage() {
         return;
     }
 
-    // Сохраняем прикреплённые файлы
+    // Сохраняем прикреплённые файлы (можно несколько; каждый до 3 ГБ)
     const files = queuedFiles.slice();
     const fileMetas = [];
     for (const f of files) {
-        const id = generateMessageId();
-        try {
-            await saveFile(id, f);
-            const meta = { id, name: f.name, size: f.size, mime: f.type };
-            if (f.size <= 3 * 1024 * 1024) {
-                try { meta.data = await fileToDataURL(f); } catch (e) {}
-            }
-            fileMetas.push(meta);
-        } catch (e) {
-            alert('Не удалось сохранить файл "' + f.name + '": ' + e.message);
+        if (f.size > MAX_FILE_SIZE) {
+            alert('Файл больше 3 ГБ и пропущен: ' + f.name);
+            continue;
         }
+        const id = generateMessageId();
+        const meta = { id, name: f.name, size: f.size, mime: f.type };
+        if (SERVER_ONLINE) {
+            try {
+                const up = await uploadFileToServer(f, id);
+                if (up && up.ok) meta.serverId = up.id;
+            } catch (e) {
+                devLog('Не удалось загрузить файл на сервер: ' + f.name, 'warn');
+            }
+        }
+        // локально храним только файлы до 50 МБ, чтобы не исчерпать квоту
+        if (f.size <= 50 * 1024 * 1024) {
+            try { await saveFile(id, f); } catch (e) { /* игнорируем квоту */ }
+        }
+        // встраиваем данные только для мелких файлов, если сервер недоступен
+        if (!meta.serverId && f.size <= 3 * 1024 * 1024) {
+            try { meta.data = await fileToDataURL(f); } catch (e) {}
+        }
+        fileMetas.push(meta);
     }
     queuedFiles = [];
     renderQueuedFiles();
@@ -981,10 +1009,18 @@ async function sendChatMessage() {
 // =========================================================================
 function onFilesPicked(event) {
     const files = Array.from(event.target.files || []);
-    files.forEach(f => queuedFiles.push(f));
+    let added = 0;
+    files.forEach(f => {
+        if (f.size > MAX_FILE_SIZE) {
+            alert('Файл больше 3 ГБ и пропущен: ' + f.name);
+            return;
+        }
+        queuedFiles.push(f);
+        added++;
+    });
     event.target.value = '';
     renderQueuedFiles();
-    if (files.length) devLog('В очередь добавлено файлов: ' + files.length);
+    if (added) devLog('В очередь добавлено файлов: ' + added);
 }
 
 function renderQueuedFiles() {
@@ -1264,7 +1300,7 @@ function buildMessageRow(msg) {
                 const btn = document.createElement('button');
                 btn.className = 'chat-file-dl';
                 btn.innerText = 'Скачать';
-                btn.onclick = () => downloadFile(f.id, f.name, f.mime, f.data);
+                btn.onclick = () => downloadFile(f.id, f.name, f.mime, f.data, f.serverId);
 
                 chip.appendChild(icon);
                 chip.appendChild(nm);
