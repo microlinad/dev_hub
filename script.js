@@ -154,6 +154,9 @@ async function saveFile(id, file) {
 }
 
 async function getFileBlob(meta) {
+    if (meta.data) {
+        try { const resp = await fetch(meta.data); return await resp.blob(); } catch (e) { /* ignore */ }
+    }
     try {
         const rec = await idbGet(meta.id);
         if (rec && rec.buffer) return new Blob([rec.buffer], { type: rec.mime || meta.mime || '' });
@@ -166,8 +169,8 @@ async function getFileBlob(meta) {
     return null;
 }
 
-async function downloadFile(id, name, mime) {
-    const blob = await getFileBlob({ id, name, mime });
+async function downloadFile(id, name, mime, dataUrl) {
+    const blob = await getFileBlob({ id, name, mime, data: dataUrl });
     if (!blob) return alert('Файл недоступен (возможно, хранилище было очищено).');
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -700,6 +703,8 @@ function logoutUser() {
     if (ban) ban.style.display = 'none';
     const master = document.getElementById('masterAuthScreen');
     if (master) master.style.display = 'flex';
+    const _sb = document.getElementById('rutubeMenu');
+    if (_sb) _sb.style.display = 'none';
     devLog('Выход из аккаунта');
 }
 
@@ -723,31 +728,73 @@ function toggleAuthForms(showRegister) {
     document.getElementById('registerForm').style.display = showRegister ? 'block' : 'none';
 }
 
-function registerUser() {
+async function registerUser() {
     const user = document.getElementById('regUsername').value.trim();
     const pass = document.getElementById('regPassword').value.trim();
     const terms = document.getElementById('regTermsCheck');
     if (!user || !pass) return alert('⚠️ Заполните все поля!');
     if (terms && !terms.checked) return alert('⚠️ Примите пользовательское соглашение!');
     if (user === ADMIN_SECRET_KEY || user === "Создатель") return alert('❌ Этот ник зарезервирован!');
-    if (localStorage.getItem('usr_' + user)) return alert('❌ Имя уже занято!');
 
+    try {
+        const r = await fetch('/api/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: user, pass: pass })
+        });
+        if (r.status === 409) return alert('❌ Имя уже занято!');
+        if (r.ok) {
+            SERVER_ONLINE = true;
+            devLog('Зарегистрирован аккаунт (сервер): ' + user);
+            alert('✅ Аккаунт создан! Войдите.');
+            toggleAuthForms(false);
+            return;
+        }
+    } catch (e) { /* сервер недоступен — сохраняем локально */ }
+
+    if (localStorage.getItem('usr_' + user)) return alert('❌ Имя уже занято!');
     localStorage.setItem('usr_' + user, pass);
-    devLog('Зарегистрирован аккаунт: ' + user);
+    devLog('Зарегистрирован аккаунт (локально): ' + user);
     alert('✅ Аккаунт создан! Войдите.');
     toggleAuthForms(false);
 }
 
-function loginUser() {
+async function loginUser() {
     const user = document.getElementById('loginUsername').value.trim();
     const pass = document.getElementById('loginPassword').value.trim();
-    const savedPass = localStorage.getItem('usr_' + user);
 
-    if (user === ADMIN_SECRET_KEY || (savedPass && savedPass === pass)) {
+    if (user === ADMIN_SECRET_KEY) {
         activeSessionUser = user;
         localStorage.setItem('remembered_chat_user', user);
         activateInterface(user);
-        devLog('Вход по паролю: ' + user);
+        devLog('Вход администратора');
+        return;
+    }
+
+    try {
+        const r = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: user, pass: pass })
+        });
+        if (r.ok) {
+            SERVER_ONLINE = true;
+            activeSessionUser = user;
+            localStorage.setItem('remembered_chat_user', user);
+            localStorage.setItem('usr_' + user, pass);
+            activateInterface(user);
+            devLog('Вход по паролю (сервер): ' + user);
+            return;
+        }
+        if (r.status === 401) return alert('❌ Неверный логин или пароль!');
+    } catch (e) { /* сервер недоступен — проверяем локально */ }
+
+    const savedPass = localStorage.getItem('usr_' + user);
+    if (savedPass && savedPass === pass) {
+        activeSessionUser = user;
+        localStorage.setItem('remembered_chat_user', user);
+        activateInterface(user);
+        devLog('Вход по паролю (локально): ' + user);
     } else {
         alert('❌ Неверный логин или пароль!');
     }
@@ -770,6 +817,8 @@ function activateInterface(user) {
     document.getElementById('masterAuthScreen').style.display = 'none';
     document.getElementById('userAuthScreen').style.display = 'none';
     document.getElementById('mainHub').style.display = 'flex';
+    const _sb = document.getElementById('rutubeMenu');
+    if (_sb) _sb.style.display = 'flex';
 
     const isAdmin = (user === ADMIN_SECRET_KEY);
     document.getElementById('currentUserLabel').innerText = isAdmin ? "Создатель" : user;
@@ -910,7 +959,11 @@ async function sendChatMessage() {
         const id = generateMessageId();
         try {
             await saveFile(id, f);
-            fileMetas.push({ id, name: f.name, size: f.size, mime: f.type });
+            const meta = { id, name: f.name, size: f.size, mime: f.type };
+            if (f.size <= 3 * 1024 * 1024) {
+                try { meta.data = await fileToDataURL(f); } catch (e) {}
+            }
+            fileMetas.push(meta);
         } catch (e) {
             alert('Не удалось сохранить файл "' + f.name + '": ' + e.message);
         }
@@ -1211,7 +1264,7 @@ function buildMessageRow(msg) {
                 const btn = document.createElement('button');
                 btn.className = 'chat-file-dl';
                 btn.innerText = 'Скачать';
-                btn.onclick = () => downloadFile(f.id, f.name, f.mime);
+                btn.onclick = () => downloadFile(f.id, f.name, f.mime, f.data);
 
                 chip.appendChild(icon);
                 chip.appendChild(nm);
@@ -1422,9 +1475,7 @@ function initPrism() {
 }
 
 initPrism();
-loadChannels();
-const _savedChannel = localStorage.getItem('hub_current_channel');
-if (_savedChannel && loadChannels()[_savedChannel]) currentChannelId = _savedChannel;
+currentChannelId = 'main';
 loadChat();
 updateChannelLabel();
 loadUserIPAndCheckBan();
